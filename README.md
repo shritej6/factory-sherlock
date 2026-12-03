@@ -187,7 +187,7 @@ A file-by-file description is in [repository-structure.md](docs/architecture/rep
 Prerequisites:
 
 - Python 3.12 or later and [uv](https://docs.astral.sh/uv/)
-- Node.js 20 or later and [pnpm](https://pnpm.io/) 10
+- Node.js 22 (the version the CI workflows use) and [pnpm](https://pnpm.io/) 10
 - MySQL 8.4 server binaries on the machine, or Docker if you prefer the compose service
 - Git
 
@@ -278,7 +278,7 @@ What the backend suite covers:
 - CHECK, UNIQUE, ENUM, and foreign key enforcement, the list-ordering indexes, and all fourteen SQL files against simulated data (integration).
 - Frontend components and hooks with Vitest and Testing Library; the demo workflows end to end with Playwright.
 
-Continuous integration runs the same checks in GitHub Actions with a MySQL service container. The workflows are in `.github/workflows`. Backend CI, Frontend CI, and Docs Lint ran green on the first push on 2026-11-04 (run ids in `docs/development/development-roadmap.md`); Compose Smoke and End-to-End were added on 2026-11-07, and all five workflows ran green on the first push of the integration branch on 2026-11-08 (run ids in `docs/testing/test-matrix.md`).
+Continuous integration runs the same checks in GitHub Actions with a MySQL service container. The workflows are in `.github/workflows`. Backend CI, Frontend CI, and Docs Lint ran green on the first push on 2026-11-04 UTC (late on 2026-11-03 in US Central time; run ids in `docs/development/development-roadmap.md`); Compose Smoke and End-to-End were added on 2026-11-07, and all five workflows ran green on the first push of the integration branch on 2026-11-09 UTC (late on 2026-11-08 in US Central time; run ids in `docs/testing/test-matrix.md`). GitHub shows run times in UTC.
 
 ## API overview
 
@@ -312,8 +312,8 @@ The full OpenAPI document (35 paths, 44 operations) is exported to [docs/api/ope
 | API | [openapi.json](docs/api/openapi.json), regenerated with `make export-openapi` |
 | Requirements | [functional](docs/requirements/functional-requirements.md), [non-functional](docs/requirements/non-functional-requirements.md), [business rules](docs/requirements/business-rules.md) |
 | Development and testing | [docs/development](docs/development), [docs/testing](docs/testing), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) |
-| Decisions | [ADR index](docs/decisions/README.md) (nine records) |
-| Course milestones | [docs/milestones](docs/milestones): Week 8 proposal and the Week 8, 9, and 10 milestone reports as Markdown, DOCX, and PDF |
+| Decisions | [ADR index](docs/decisions/README.md) (eleven records) |
+| Course milestones | [docs/milestones](docs/milestones): Week 8 proposal, the Week 8, 9, 10, 12, 13, and 14 milestone reports, and the Milestone 2 check-in report as Markdown, DOCX, and PDF |
 | AI evidence | [docs/ai_evidence](docs/ai_evidence): use record, conversation excerpts, reflection notes |
 
 ## Screenshots and video
@@ -345,9 +345,8 @@ Planned or not yet done:
 The items listed in the Week 10 report (pagination, CSV import, overdue order alerts, per-characteristic control charts, a CUSUM onset rule) were implemented on 2026-11-07; the per-item record is in [docs/development/development-roadmap.md](docs/development/development-roadmap.md). Remaining:
 
 1. Record the narration for the walkthrough videos and the project overview video for the course submission.
-2. Observe the Compose Smoke and End-to-End workflows on the next push and record the outcome in `docs/testing/test-matrix.md`.
-3. Release from quarantine and the `CONSUMED` lot status (Phase 7 gaps in the roadmap document).
-4. Schedule `make check-overdue`; nothing in the repository runs it on a timer.
+2. Release from quarantine and the `CONSUMED` lot status (Phase 7 gaps in the roadmap document).
+3. Schedule `make check-overdue`; nothing in the repository runs it on a timer.
 
 ## Known limitations
 
