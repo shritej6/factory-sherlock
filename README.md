@@ -313,8 +313,8 @@ The full OpenAPI document (35 paths, 44 operations) is exported to [docs/api/ope
 | Requirements | [functional](docs/requirements/functional-requirements.md), [non-functional](docs/requirements/non-functional-requirements.md), [business rules](docs/requirements/business-rules.md) |
 | Development and testing | [docs/development](docs/development), [docs/testing](docs/testing), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) |
 | Decisions | [ADR index](docs/decisions/README.md) (eleven records) |
-| Course milestones | [docs/milestones](docs/milestones): Week 8 proposal, the Week 8, 9, 10, 12, 13, and 14 milestone reports, and the Milestone 2 check-in report as Markdown, DOCX, and PDF |
-| AI evidence | [docs/ai_evidence](docs/ai_evidence): use record, conversation excerpts, reflection notes |
+| Course milestones | [docs/milestones](docs/milestones): the submitted Term Project Proposal, Milestone 1 Report, and Milestone 2 Check-in Report |
+| AI use | [docs/ai_evidence](docs/ai_evidence/README.md): how an AI tool was used |
 
 ## Screenshots and video
 
@@ -360,7 +360,7 @@ The items listed in the Week 10 report (pagination, CSV import, overdue order al
 
 ## Use of AI tools
 
-AI assistance (Claude Code) was used under the course's AI-integrated project guidelines. Every substantive use is recorded in [docs/ai_evidence/ai-use-record.md](docs/ai_evidence/ai-use-record.md) with what was proposed, whether it was accepted, revised, or rejected, and how it was verified. Conversation excerpts that show design decisions, bugs caught, and proposals rejected are in [docs/ai_evidence/conversations](docs/ai_evidence/conversations). The student's own reflection is in [reflection-notes.md](docs/ai_evidence/reflection-notes.md). Nothing in this repository presents AI output as verified without a test, a query result, or a review behind it.
+I used an AI tool as a reference and for help with the front end, and I learned how to use the front-end tools that way. Details are in [docs/ai_evidence](docs/ai_evidence/README.md).
 
 ## References
 

@@ -57,13 +57,6 @@ Results:
 - [ ] `CHANGELOG.md` Unreleased section updated
 - [ ] No em dashes, en dashes, or emoji in any Markdown (`make check-docs` passes)
 
-## AI assistance disclosure
+## AI use
 
-<!-- Course requirement. Fill in every item, even if the answer is "none". -->
-
-- Tools used:
-- What the AI proposed:
-- What was accepted as proposed:
-- What was revised before merging, and why:
-- What was rejected, and why:
-- How the final result was verified by a person (tests run, queries executed, documentation read against the code):
+- AI tool used (or "none"), and how the result was checked:

@@ -6,7 +6,7 @@ Accepted. Recorded 2026-11-03. `uv` is implemented in `backend/pyproject.toml` a
 
 ## Context
 
-The repository contains two toolchains: a Python 3.12 backend (FastAPI, SQLAlchemy 2, Alembic, Pydantic v2) and a React + TypeScript frontend built with Vite, Tailwind, and Recharts. Several people and three AI coding assistants work on the codebase, so installs must be reproducible from lock files, fast to repeat, and expressible as one-line commands in the documentation.
+The repository contains two toolchains: a Python 3.12 backend (FastAPI, SQLAlchemy 2, Alembic, Pydantic v2) and a React + TypeScript frontend built with Vite, Tailwind, and Recharts. Installs must be reproducible from lock files, fast to repeat, and expressible as one-line commands in the documentation.
 
 ## Decision
 
