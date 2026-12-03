@@ -13,7 +13,8 @@ UV := uv
 PNPM := pnpm
 
 .PHONY: help db-init db-start db-stop migrate seed seed-demo reset-demo backend frontend \
-	test-backend test-frontend lint format export-schema export-openapi render-diagrams render-figures check-docs
+	test-backend test-frontend benchmark-sim lint format export-schema export-openapi render-diagrams render-figures check-docs \
+	check-overdue screenshots videos
 
 help: ## List available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | sort | awk -F ':.*## ' '{ printf "  %-16s %s\n", $$1, $$2 }'
@@ -39,8 +40,13 @@ seed-demo: ## Load reference data, demo accounts, and run the demo simulation sc
 reset-demo: ## Drop all tables, re-run migrations, and seed the demo scenario
 	cd $(BACKEND_DIR) && $(UV) run python ../scripts/development/reset_database.py --demo
 
+# Exits 0 after committing (counts logged as one JSON line) and 1 after rolling back on
+# any error (logged with the traceback). Add -- --as-of <ISO 8601> only to replay a past check.
+check-overdue: ## Raise ORDER_OVERDUE alerts for open production orders past their due date
+	cd $(BACKEND_DIR) && $(UV) run python -m app.jobs.check_overdue_orders
+
 backend: ## Run the FastAPI server with reload
-	cd $(BACKEND_DIR) && $(UV) run uvicorn app.main:app --reload
+	cd $(BACKEND_DIR) && $(UV) run uvicorn app.main:app --reload --no-proxy-headers
 
 frontend: ## Run the Vite dev server
 	cd $(FRONTEND_DIR) && $(PNPM) dev
@@ -50,6 +56,9 @@ test-backend: ## Run the backend test suite (integration tests need MySQL)
 
 test-frontend: ## Run the frontend test suite
 	cd $(FRONTEND_DIR) && $(PNPM) test
+
+benchmark-sim: ## Time simulation persistence for two request shapes against the configured database (rolled back)
+	cd $(BACKEND_DIR) && $(UV) run python ../scripts/development/benchmark_simulation.py
 
 lint: ## Ruff check, Ruff format check, mypy, and frontend lint and typecheck when present
 	cd $(BACKEND_DIR) && $(UV) run ruff check . && $(UV) run ruff format --check . && $(UV) run mypy app
@@ -75,6 +84,12 @@ render-diagrams: ## Render docs/media/diagrams/*.mmd to SVG with Playwright (ins
 
 render-figures: ## Render the Mermaid blocks in docs/milestones/*.md to PNG figures for the DOCX and PDF builds
 	cd $(BACKEND_DIR) && $(UV) run --group docs python ../scripts/development/render_milestone_figures.py
+
+screenshots: ## Re-capture docs/media/screenshots/*.png from the running app with Playwright (see docs/media/media-plan.md for the required state)
+	cd $(BACKEND_DIR) && $(UV) run --group docs python ../scripts/development/capture_screenshots.py
+
+videos: ## Record the silent walkthrough videos into docs/media/videos with Playwright and ffmpeg (writes to the database)
+	cd $(BACKEND_DIR) && $(UV) run --group docs python ../scripts/development/record_walkthroughs.py
 
 export-openapi: ## Write the OpenAPI document to docs/api/openapi.json
 	cd $(BACKEND_DIR) && $(UV) run python ../scripts/development/export_openapi.py

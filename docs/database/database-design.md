@@ -1,6 +1,6 @@
 # Factory Sherlock database design
 
-This document describes the MySQL schema behind Factory Sherlock: the tables, their keys and constraints, the indexes and the queries they serve, the business rules that live in the database versus the application, and the transaction boundaries. Every statement here is derived from the ORM models in `backend/app/models/`, the Alembic migration in `backend/migrations/versions/`, and the generated snapshot in `database/schema/schema.sql`.
+This document describes the MySQL schema behind Factory Sherlock: the tables, their keys and constraints, the indexes and the queries they serve, the business rules that live in the database versus the application, and the transaction boundaries. Every statement here is derived from the ORM models in `backend/app/models/`, the Alembic migrations in `backend/migrations/versions/`, and the generated snapshot in `database/schema/schema.sql`.
 
 Related documents:
 
@@ -8,7 +8,7 @@ Related documents:
 |----------|----------|
 | [data-dictionary.md](data-dictionary.md) | Column-level reference with exact MySQL types |
 | [normalization.md](normalization.md) | Functional dependencies and normal-form analysis |
-| [queries.md](queries.md) | The twelve documented SQL queries with real results |
+| [queries.md](queries.md) | The fourteen documented SQL files with real results |
 | [seed-data.md](seed-data.md) | Reference data and demo scenario contents |
 | `docs/media/diagrams/er-diagram.mmd` | Mermaid source of the ER diagram below |
 | `docs/architecture/` | Application architecture (owned separately; not repeated here) |
@@ -19,7 +19,7 @@ Related documents:
 2. **Quality data that supports investigation, not just reporting.** Inspections are stored per unit per specification with a timestamp, so the investigation engine can ask time-based questions (defect rate per hour, rate before and after a machine event) with plain SQL.
 3. **Integrity enforced where it is cheapest to enforce.** Value domains (ENUM), uniqueness, referential integrity, and arithmetic invariants (CHECK) are enforced by MySQL, so rows inserted outside the application are held to the same rules. Workflow rules (state transitions, quantity availability) are enforced in services where a clear error message can be produced.
 4. **Explainable findings.** Every evidence card stores the SQL text that produced it and the rows it returned, so a reviewer can rerun or audit a finding later.
-5. **Deterministic reproducibility.** The schema is created by one Alembic migration, seeded by one idempotent SQL file plus one Python command, and the demo scenario is a seeded simulation, so any grader can rebuild the identical database.
+5. **Deterministic reproducibility.** The schema is created by three Alembic migrations (`3a5e982c3679`, the initial 17 tables; `383273c26ef7`, which adds `alerts.production_order_id`; `6c1f0d2a9b47`, which adds the list-ordering and control-chart indexes), seeded by one idempotent SQL file plus one Python command, and the demo scenario is a seeded simulation, so any grader can rebuild the identical database.
 
 ## 2. Entity-relationship diagram
 
@@ -135,6 +135,7 @@ erDiagram
     alerts {
         int id PK
         int machine_id FK
+        int production_order_id FK
         enum alert_type
         enum severity
         varchar message
@@ -185,6 +186,7 @@ erDiagram
     users |o--o{ alerts : "acknowledges"
     users |o--o{ investigations : "opens"
     production_orders ||--o{ production_batches : "is fulfilled by"
+    production_orders |o--o{ alerts : "is flagged overdue by"
     production_batches ||--o{ production_units : "produces"
     production_batches ||--o{ batch_materials : "consumes"
     material_lots ||--o{ batch_materials : "is consumed in"
@@ -207,6 +209,7 @@ erDiagram
 | machines to production_batches | 1 to many | The machine that actually ran the batch; mandatory |
 | machines to machine_events | 1 to many | Append-only event log |
 | production_orders to production_batches | 1 to many | A batch belongs to exactly one order |
+| production_orders to alerts | 0..1 to many | ORDER_OVERDUE alerts name the order they are about; other alert types leave it NULL |
 | production_batches to production_units | 1 to many | One row per serial number |
 | production_units to inspections | 1 to many | At most one inspection per unit per specification |
 | product_specifications to inspections | 1 to many | Each inspection checks one characteristic |
@@ -226,7 +229,7 @@ erDiagram
 Conventions used in this section:
 
 - "PK" is the primary key. Every non-junction table uses an `int AUTO_INCREMENT` surrogate key; junction tables use a composite primary key of their two foreign keys.
-- Foreign key constraint names (`<table>_ibfk_N`) are assigned by MySQL because the migration does not name them. Index names shown without a prefix (for example `machine_id` on `alerts`) are the implicit indexes InnoDB creates for foreign key columns that have no explicit index.
+- Foreign key constraint names (`<table>_ibfk_N`) are assigned by MySQL because the first migration does not name them; the one exception is `fk_alerts_production_order`, added by revision `383273c26ef7`, which is named so its downgrade can drop it. Index names shown without a prefix (for example `machine_id` on `alerts`) are the implicit indexes InnoDB creates for foreign key columns that have no explicit index.
 - "Serves" names the query file (see [queries.md](queries.md)) or service function that benefits from an index.
 
 ### 3.1 users
@@ -310,7 +313,7 @@ The role column is a MySQL ENUM (`ADMIN`, `ENGINEER`, `OPERATOR`, `VIEWER`). Aut
 | Foreign keys | `product_id` to `products.id` ON DELETE RESTRICT (a product with orders cannot be removed); `machine_id` to `machines.id` ON DELETE SET NULL (the planned machine is an assignment, not a fact of production; clearing it keeps the order). |
 | Unique | `order_number` |
 | Check | `ck_order_quantity_planned_positive` (`quantity_planned > 0`); `ck_order_quantity_completed_non_negative` (`quantity_completed >= 0`); `ck_order_completed_within_planned` (`quantity_completed <= quantity_planned`). |
-| Indexes | `PRIMARY`; `order_number` (unique); `ix_production_orders_status (status)` serves `production_service.list_orders(status=...)`; implicit FK indexes `product_id` and `machine_id`. |
+| Indexes | `PRIMARY`; `order_number` (unique); `ix_production_orders_status (status)` serves `production_service.list_orders(status=...)`; `ix_production_orders_created_id (created_at, id)` matches the `ORDER BY created_at DESC, id DESC` of `list_orders` (revision `6c1f0d2a9b47`); implicit FK indexes `product_id` and `machine_id`. |
 
 ### 3.8 production_batches
 
@@ -321,7 +324,7 @@ The role column is a MySQL ENUM (`ADMIN`, `ENGINEER`, `OPERATOR`, `VIEWER`). Aut
 | Foreign keys | `production_order_id` to `production_orders.id` ON DELETE RESTRICT; `machine_id` to `machines.id` ON DELETE RESTRICT. Both are RESTRICT because a batch is a historical production fact; deleting its parent would orphan inspections and traceability. |
 | Unique | `batch_number` |
 | Check | `ck_batch_quantity_positive` (`quantity > 0`); `ck_batch_completed_after_start` (`completed_at IS NULL OR completed_at >= started_at`); `ck_batch_completed_has_time` (`status <> 'COMPLETED' OR completed_at IS NOT NULL`); `ck_batch_quarantine_reason` (`(status = 'QUARANTINED') = (quarantine_reason IS NOT NULL)`) |
-| Indexes | `PRIMARY`; `batch_number` (unique); `ix_production_batches_machine_time (machine_id, started_at)` serves query 06 and `investigation/defect_onset.sql` (`ref` on `machine_id`), is the index query 01 scans at demo volume, is listed but not used by query 08 because of its optional machine filter, and serves `production_service.list_batches(machine_id=...)`; `ix_production_batches_order (production_order_id)` serves query 02, `next_batch_number`, the in-progress quantity check in `create_batch`, and `list_batches(order_id=...)`. |
+| Indexes | `PRIMARY`; `batch_number` (unique); `ix_production_batches_machine_time (machine_id, started_at)` serves query 06 and `investigation/defect_onset.sql` (`ref` on `machine_id`), is the index query 01 scans at demo volume, is listed but not used by query 08 because of its optional machine filter, and serves `production_service.list_batches(machine_id=...)`; `ix_production_batches_order (production_order_id)` serves query 02, `next_batch_number`, the in-progress quantity check in `create_batch`, and `list_batches(order_id=...)`; `ix_production_batches_started_id (started_at, id)` matches the `ORDER BY started_at DESC, id DESC` of the unfiltered `list_batches` (revision `6c1f0d2a9b47`). |
 
 `quarantine_reason` is present exactly when `status = 'QUARANTINED'`, and `completed_at` is present for every `COMPLETED` batch and never precedes `started_at`; the three lifecycle CHECK constraints enforce these pairings, and the services (`complete_batch`, `quarantine_batch`, `quarantine_lot`, `simulation_service.persist`) always write the columns together. A quarantined batch that had already completed keeps its `completed_at`, which the constraints allow.
 
@@ -367,7 +370,7 @@ The role column is a MySQL ENUM (`ADMIN`, `ENGINEER`, `OPERATOR`, `VIEWER`). Aut
 | Foreign keys | `unit_id` to `production_units.id` ON DELETE RESTRICT (an inspection is a recorded measurement and must not disappear with its unit); `specification_id` to `product_specifications.id` ON DELETE RESTRICT (a specification that has been used to judge units cannot be removed, which protects the meaning of stored results). |
 | Unique | `uq_inspection_unit_spec (unit_id, specification_id)`: one inspection per unit per characteristic. `quality_service.record_inspection` turns a violation into a 409 through `_flush_or_conflict`. |
 | Check | none |
-| Indexes | `PRIMARY`; `uq_inspection_unit_spec` (also the FK index on `unit_id`; used by every unit-to-inspection join); `ix_inspections_time_result (inspected_at, result)` serves the time-window filter of query 01 when the window is selective (EXPLAIN shows a range scan on it for a one-hour window, and a walk from batches when the whole table lies inside the window) and `list_inspections` ordering by `inspected_at DESC`; queries 03, 06, and `defect_onset` list it in `possible_keys` but reach inspections through `uq_inspection_unit_spec` or the primary key instead; implicit FK index `specification_id`. |
+| Indexes | `PRIMARY`; `uq_inspection_unit_spec` (also the FK index on `unit_id`; used by every unit-to-inspection join); `ix_inspections_time_result (inspected_at, result)` serves the time-window filter of query 01 when the window is selective (EXPLAIN shows a range scan on it for a one-hour window, and a walk from batches when the whole table lies inside the window); queries 03, 06, and `defect_onset` list it in `possible_keys` but reach inspections through `uq_inspection_unit_spec` or the primary key instead; `ix_inspections_time_id (inspected_at, id)` matches the `ORDER BY inspected_at DESC, id DESC` of `quality_service.list_inspections` exactly, so the paginated list can be read backwards from the index without a filesort (the `(inspected_at, result)` index cannot serve that ordering because `id` is not its second column); `ix_inspections_spec_time (specification_id, inspected_at)` covers both predicates of query 10 (`characteristic_control_chart`) and is the index behind the `specification_id` foreign key since revision `6c1f0d2a9b47`, which replaced the implicit single-column FK index (section 6). |
 
 The result is stored rather than recomputed from the specification so that historical results remain stable if a tolerance is later edited; see [normalization.md](normalization.md) for why this is a deliberate snapshot.
 
@@ -386,12 +389,12 @@ The result is stored rather than recomputed from the specification so that histo
 
 | Item | Value |
 |------|-------|
-| Purpose | Notifications raised by the simulation (`HIGH_DEFECT_RATE`, `MACHINE_FAULT`) and by quarantine actions (`MATERIAL_QUARANTINE`). `ORDER_OVERDUE` is defined in the ENUM but no code path currently raises it. |
+| Purpose | Notifications raised by the simulation (`HIGH_DEFECT_RATE`, `MACHINE_FAULT`), by quarantine actions (`MATERIAL_QUARANTINE`), and by the overdue order check (`ORDER_OVERDUE`, `alert_service.raise_overdue_order_alerts`). |
 | PK | `id` |
-| Foreign keys | `machine_id` to `machines.id` ON DELETE SET NULL; `acknowledged_by` to `users.id` ON DELETE SET NULL. Alerts are audit rows; they should outlive the machine or user they mention. |
+| Foreign keys | `machine_id` to `machines.id` ON DELETE SET NULL; `production_order_id` to `production_orders.id` ON DELETE SET NULL (`fk_alerts_production_order`, revision `383273c26ef7`); `acknowledged_by` to `users.id` ON DELETE SET NULL. Alerts are audit rows; they should outlive the machine, order, or user they mention. |
 | Unique | none |
 | Check | none |
-| Indexes | `PRIMARY`; implicit FK indexes `machine_id`, `acknowledged_by`; `ix_alerts_created (created_at, id)` matches the `ORDER BY created_at DESC, id DESC` of `analytics_service.recent_alerts`. With the two alerts of the demo scenario EXPLAIN still shows a full scan with a filesort, which is the optimizer's choice for a table that small; the index becomes the access path as the table grows. |
+| Indexes | `PRIMARY`; implicit FK indexes `machine_id`, `acknowledged_by`; `ix_alerts_production_order (production_order_id)` backs the foreign key and the lookup of open ORDER_OVERDUE alerts per order in `alert_service._orders_with_open_alert`; `ix_alerts_created (created_at, id)` matches the `ORDER BY created_at DESC, id DESC` of `analytics_service.recent_alerts`. With the two alerts of the demo scenario EXPLAIN still shows a full scan with a filesort, which is the optimizer's choice for a table that small; the index becomes the access path as the table grows. |
 
 ### 3.15 investigations
 
@@ -402,7 +405,7 @@ The result is stored rather than recomputed from the specification so that histo
 | Foreign keys | `machine_id` to `machines.id` ON DELETE SET NULL; `product_id` to `products.id` ON DELETE SET NULL; `opened_by` to `users.id` ON DELETE SET NULL. An investigation is a record of a decision and must survive the removal of what it referenced. |
 | Unique | none |
 | Check | `ck_investigation_window_order`: `window_end > window_start` (the service checks the same condition first so the client gets a 422 rather than a database error); `ck_investigation_closed`: `(status = 'CLOSED') = (closed_at IS NOT NULL)`, so a closed investigation always records when it closed and `closed_at` is never set on an open one. `CLOSED` is terminal in `INVESTIGATION_TRANSITIONS`, so the pairing cannot be broken by reopening. |
-| Indexes | `PRIMARY`; implicit FK indexes `machine_id`, `product_id`, `opened_by`. |
+| Indexes | `PRIMARY`; `ix_investigations_created_id (created_at, id)` matches the `ORDER BY created_at DESC, id DESC` of `investigation_service.list_investigations` (revision `6c1f0d2a9b47`); implicit FK indexes `machine_id`, `product_id`, `opened_by`. |
 
 ### 3.16 investigation_evidence
 
@@ -432,7 +435,7 @@ The result is stored rather than recomputed from the specification so that histo
 |--------|---------|-----------|
 | CASCADE | product_specifications.product_id, inspection_defects.inspection_id, investigation_evidence.investigation_id, investigation_batches.investigation_id | Child rows are compositional parts of the parent, are always created with it, and carry no traceability of their own: evidence belongs to its investigation, a defect classification belongs to its inspection. |
 | RESTRICT | machine_events.machine_id, production_orders.product_id, production_batches.production_order_id, production_batches.machine_id, production_units.batch_id, batch_materials.batch_id, batch_materials.material_lot_id, inspections.unit_id, inspections.specification_id, inspection_defects.defect_type_id, investigation_batches.batch_id | The parent is reference or historical data, or the child is itself a traceability record (units, material links, inspections, flagged batches). Deleting the parent would destroy traceability or the meaning of stored results, so the delete is refused until the children are removed explicitly. |
-| SET NULL | production_orders.machine_id, alerts.machine_id, alerts.acknowledged_by, investigations.machine_id, investigations.product_id, investigations.opened_by | The reference is an assignment or attribution that can be lost without invalidating the row. |
+| SET NULL | production_orders.machine_id, alerts.machine_id, alerts.production_order_id, alerts.acknowledged_by, investigations.machine_id, investigations.product_id, investigations.opened_by | The reference is an assignment or attribution that can be lost without invalidating the row. |
 
 The ORM mirrors the CASCADE cases with `cascade="all, delete-orphan"` on `Product.specifications`, `Inspection.defect_links`, `Investigation.evidence`, and `Investigation.batch_links`, so deletes issued through the session and deletes issued directly in SQL behave the same way.
 
@@ -463,7 +466,7 @@ The ORM mirrors the CASCADE cases with `cascade="all, delete-orphan"` on `Produc
 | Orders are editable only while `PLANNED` or `RELEASED` | `update_order` | Status-dependent write permission |
 | Pass or fail is computed from the specification; defect codes are rejected on a passing inspection; the specification must belong to the unit's product | `quality_service.record_inspection` with `quality_rules.evaluate_measurement` | Needs the specification row and the unit's product; the result is then stored as a snapshot |
 | A conclusion is required to close an investigation | `investigation_service.change_status` | The pairing of `closed_at` with `CLOSED` is enforced by `ck_investigation_closed`; the conclusion text itself is required only by the service |
-| `quantity_completed` and the order's `COMPLETED` status are maintained when batches complete | `production_service.complete_batch`, `simulation_service.persist` | Derived values maintained by the writer with an atomic SQL increment; the pairing of `quarantine_reason` with `QUARANTINED` is a CHECK constraint |
+| `quantity_completed` and the order's `COMPLETED` status are maintained when batches complete | `production_service.complete_batch`, `simulation_service._complete_orders` | Derived values maintained by the writer: `complete_batch` uses an atomic SQL increment because other requests may complete sibling batches concurrently, while the simulation sets the counters on ORM objects it created in the same transaction, which no other transaction can see yet; the pairing of `quarantine_reason` with `QUARANTINED` is a CHECK constraint |
 | Duplicate-key errors are reported as HTTP 409 | `catalog_service._flush_or_conflict` | The UNIQUE key is the guard; the service only translates the failure |
 | `updated_at` is also set by the ORM on the updates it issues | `TimestampMixin` (`onupdate=func.now()` alongside the server-side `ON UPDATE CURRENT_TIMESTAMP`) | MySQL refreshes the column on raw SQL updates; the ORM sets it explicitly on its own updates so the value is known without a reload |
 
@@ -481,7 +484,7 @@ In one transaction: validate the order status and machine, compute the remaining
 
 ### Simulation persistence (`simulation_service.persist`)
 
-The engine produces plain dataclasses with no database access. `persist` then writes, in the request transaction (or the seed command's transaction): all `production_orders` (flushed first so their ids exist), then for each batch the `production_batches` row (flushed to obtain its id), its `batch_materials`, `production_units`, `inspections`, and `inspection_defects`, and the running `quantity_completed` on the order (an `UPDATE ... SET quantity_completed = quantity_completed + n` followed by a refresh of the ORM object); then `machine_events` (state changes and fault events), `alerts`, and finally each machine's final `status`. A demo run touches ten tables and several thousand rows; a failure anywhere discards all of them.
+The engine produces plain dataclasses with no database access. `persist` then writes, in the request transaction (or the seed command's transaction): all `production_orders` through the ORM, flushed once so their ids exist; all `production_batches` with their `batch_materials` through the ORM, flushed once so the batch ids exist, after which `_complete_orders` sets each order's `quantity_completed` and marks it COMPLETED when the planned quantity is reached; then `production_units`, `inspections`, `inspection_defects`, and `machine_events` as chunked multi-row `INSERT` statements of at most 1000 rows (`_bulk_insert`, `session.execute(insert(Model), rows)`). MySQL returns no generated ids for a multi-row insert, so unit ids are selected back by `serial_number` and inspection ids by `(unit_id, specification_id)` before the dependent rows are built. Finally the `alerts` rows and each machine's final `status` are written through the ORM and flushed. A demo run touches ten tables and several thousand rows; a failure anywhere discards all of them (`tests/integration/test_transactions.py` fails the last bulk insert and asserts that nothing remains). Timings are in `docs/simulation/simulation-design.md`.
 
 ### Lot quarantine cascade (`traceability_service.quarantine_lot`)
 
@@ -506,10 +509,13 @@ The lot's status is set to `QUARANTINED`, every batch that consumed it (found th
 | `ix_machine_events_machine_time` | Range scans "events on machine X between T1 and T2", the core investigation question |
 | `ix_production_batches_machine_time` | Reach a machine's batches, optionally in a time range, without scanning all batches |
 | `ix_production_batches_order` | Batches per order for the performance query and the quantity checks |
-| `ix_inspections_time_result` | Time-window filters on inspections and ordering by inspection time |
+| `ix_inspections_time_result` | Time-window filters on inspections where the result is also read (defect-rate queries 01, 03, 06); it does not serve the inspection list ordering because its second column is `result`, not `id` |
+| `ix_inspections_time_id`, `ix_production_batches_started_id`, `ix_production_orders_created_id`, `ix_investigations_created_id` | The four paginated lists order by a time column and then `id DESC` as the tiebreak; each index has exactly those two columns so the page can be read as a backward index scan with no filesort. Added by revision `6c1f0d2a9b47` after the performance review. At demo volume (1,400 inspections, 35 batches, 9 orders) `EXPLAIN` still shows `type = ALL` with `Using filesort` and `key = NULL` because a table of a few pages is cheaper to scan than to seek, and `FORCE INDEX` confirms the plan the optimizer will switch to (`index`, `Backward index scan`, `rows = 50`); measured on a copy of the database grown with extra simulation runs, the inspection list reads `ix_inspections_time_id` without being forced from about 49,000 rows and the batch list reads `ix_production_batches_started_id` by 6,000 rows, while the order list still scans at 1,500 rows. `ix_alerts_created` follows the same pattern for `recent_alerts`. |
+| `ix_inspections_spec_time` | Both predicates of query 10 (`characteristic_control_chart`): `specification_id = ?` as the leading column and the `inspected_at` window as a range on the second. With a one-hour window `EXPLAIN` shows `range` on this index (40 rows, `Using index condition`) and with a ten-minute window 7 rows; with the four-day demo window, where the specification's 240 rows are a sixth of the table, the optimizer prefers to walk from `machines` and `production_batches` to `inspections` by `eq_ref` on `uq_inspection_unit_spec`. The index also backs the `specification_id` foreign key: MySQL dropped the implicit single-column FK index when this one was created, and the migration's downgrade recreates it (EXPLAIN in [queries.md](queries.md)) |
 | `ix_production_orders_status` | Order lists filtered by status |
 | `ix_production_units_produced_at` | Time-window filter of query 09 (`produced_at` leading, `batch_id` second so the batch join reads from the index) |
 | `ix_alerts_created` | `ORDER BY created_at DESC, id DESC` in `recent_alerts` |
+| `ix_alerts_production_order` | Open ORDER_OVERDUE alert per order in `alert_service._orders_with_open_alert`; also the index behind `fk_alerts_production_order` |
 | `uq_spec_product_characteristic`, `uq_unit_batch_sequence`, `uq_inspection_unit_spec`, `uq_evidence_investigation_sequence` | Composite unique keys whose leading column is the foreign key, so one index serves both the constraint and the join |
 
 ### Known gaps (follow-up work)
@@ -519,7 +525,12 @@ The lot's status is set to `QUARANTINED`, every batch that consumed it (found th
 | The optional-parameter pattern `(:machine_id IS NULL OR b.machine_id = :machine_id)` prevents a range scan | `EXPLAIN` on query 08 shows `type = ALL` on `production_batches` even though `ix_production_batches_machine_time` is listed in `possible_keys` | Acceptable at current volumes; for large tables, build two statement variants or use a dynamic `WHERE` |
 | When the whole table lies inside the requested window, the optimizer walks from batches (queries 01, 09, `defect_onset`) or from the junction table (query 03) and applies the time filter as `Using where` instead of using `ix_inspections_time_result` or `ix_production_units_produced_at` | `EXPLAIN` output in [queries.md](queries.md); with a one-hour window the same statements switch to range scans on those indexes | Expected: the indexes pay off when the window is small relative to history, which is the production case |
 | The lateral blocks of query 06 cannot range-scan `ix_production_batches_machine_time` on `started_at` because the bounds come from the outer event row | `EXPLAIN` shows `ref` on the `machine_id` prefix with `Using where; Using index` | The covering index still filters batches before units and inspections are joined; a constant-bound rewrite would need one statement per event |
-| `investigations.created_at` is used for `ORDER BY ... DESC` without an index | `list_investigations` | Add an index if the list grows beyond a few thousand rows |
+| The list-ordering indexes are not chosen at demo volume | `EXPLAIN` on the four list statements shows `ALL` with `Using filesort` while the tables hold 1,400, 35, 9, and a handful of rows; on a grown copy the inspection list switches to `ix_inspections_time_id` by about 49,000 rows and the batch list to `ix_production_batches_started_id` by about 6,000 rows | Expected optimizer behaviour for small tables; the indexes exist so the lists stay fast as the tables grow, and `FORCE INDEX` shows the backward index scan they provide |
+| A filtered list (`list_batches(machine_id=...)`, `list_orders(status=...)`) cannot use the `(time, id)` index for its ordering | `EXPLAIN` on the batch list with `machine_id = 3` reads `ix_production_batches_machine_time` by `ref` with a `Backward index scan` on `started_at`, then sorts ties on `id` | Acceptable: the filter index already delivers the primary ordering; a three-column `(machine_id, started_at, id)` index would only remove the tie sort |
+
+### Migration lock behaviour
+
+Each schema change in `backend/migrations/versions/` falls into one of the MySQL 8.4 online DDL classes, which decide whether a migration can run against a live database. `ADD COLUMN` at the end of a table, as in revision `383273c26ef7` (`alerts.production_order_id`), uses `ALGORITHM=INSTANT`: only the data dictionary changes, no rows are rewritten, and the statement returns in milliseconds regardless of table size. `ADD INDEX` and `DROP INDEX`, which is everything revision `6c1f0d2a9b47` does, use `ALGORITHM=INPLACE` with `LOCK=NONE`: InnoDB builds the index in the background while reads and writes continue, taking a metadata lock only for the brief prepare and commit phases, so the migration is safe to apply while the API is serving requests. `ADD FOREIGN KEY`, as in `383273c26ef7` (`fk_alerts_production_order`), is the one operation that uses `ALGORITHM=COPY` when `foreign_key_checks` is on (the default): MySQL rebuilds the table into a copy, checks every existing row against the parent, and blocks writes to `alerts` for the duration. With the demo's two alert rows this is instantaneous, but on a large table it is the step to schedule in a maintenance window, or to run with `SET foreign_key_checks = 0` so that it too becomes `INPLACE`, accepting that existing rows are then not validated. `CREATE TABLE`, which is all the first revision does, takes no lock that matters because the table has no readers yet.
 
 ## 7. How the ORM maps to MySQL and why SQL still matters
 
@@ -567,11 +578,11 @@ ORM-level defaults (`default=...`) such as `UserRole.VIEWER`, `MachineStatus.IDL
 
 | Feature | Entry point | SQL files |
 |---------|-------------|-----------|
-| Analytics dashboard and SQL explorer (`GET /analytics/queries`, `GET /analytics/queries/{name}`) | `analytics_service.run_dashboard_query`, `DASHBOARD_QUERIES` | 01, 02, 03, 06, 07, 08, 09 |
+| Analytics dashboard and SQL explorer (`GET /analytics/queries`, `GET /analytics/queries/{name}`) | `analytics_service.run_dashboard_query`, `DASHBOARD_QUERIES` | 01, 02, 03, 06, 07, 08, 09, 10 |
 | Forward and backward traceability (`GET /traceability/forward/{lot}`, `GET /traceability/backward/{serial}`) | `traceability_service` | 04, 05 |
-| Investigation rules R1 to R6 | `app/investigation/rules.py` through `SqlQueryRunner` | 01, 03, 08, `investigation/defect_onset`, `investigation/machine_events_before_onset`, `investigation/shared_material_lots` |
+| Investigation rules R1 to R7 | `app/investigation/rules.py` through `SqlQueryRunner` | 01, 03, 08, `investigation/defect_onset`, `investigation/machine_events_before_onset`, `investigation/shared_material_lots`, `investigation/hourly_defect_rates` |
 
-These queries use window functions (`RANK`, `DENSE_RANK`, `LAG`, `SUM ... OVER`), `JOIN LATERAL`, `GROUP BY ... WITH ROLLUP` with `GROUPING()`, `GROUP_CONCAT`, correlated `EXISTS`, and conditional aggregation. The ORM query builder can express some of these, but the resulting Python is harder to read than the SQL and the generated text is not what a reviewer sees. More importantly, `investigation_evidence.query_sql` stores the exact text that ran, and the SQL explorer returns the same text, so the SQL on disk, the SQL executed, and the SQL shown to users are one artifact.
+These queries use window functions (`RANK`, `DENSE_RANK`, `LAG`, `SUM ... OVER`, `AVG ... OVER ()` with `STDDEV_SAMP` in query 10), `JOIN LATERAL`, `GROUP BY ... WITH ROLLUP` with `GROUPING()`, `GROUP_CONCAT`, correlated `EXISTS`, and conditional aggregation. The ORM query builder can express some of these, but the resulting Python is harder to read than the SQL and the generated text is not what a reviewer sees. More importantly, `investigation_evidence.query_sql` stores the exact text that ran, and the SQL explorer returns the same text, so the SQL on disk, the SQL executed, and the SQL shown to users are one artifact.
 
 `app/repositories/sql_loader.py` reads `database/queries/**/*.sql` once, strips the numeric prefix from file names, and keys subdirectory files with a dotted prefix (`investigation.defect_onset`). `load_query` wraps the text in `sqlalchemy.text()` and, for `shared_material_lots`, declares `batch_ids` as an expanding bind parameter so a Python list renders as `IN (?, ?, ...)`. `SqlQueryRunner.run` executes the clause with a parameter dictionary and converts `Decimal`, `datetime`, and `bytes` into JSON-friendly values. Parameters are always bound, never interpolated, so the raw SQL path is as safe from injection as the ORM path.
 

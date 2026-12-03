@@ -17,11 +17,13 @@ This document explains each query and records real results obtained by running t
 | `07_order_completion_summary.sql` | `order_completion_summary` | dashboard |
 | `08_batches_requiring_review.sql` | `batches_requiring_review` | dashboard, rule R5 |
 | `09_daily_production_trend.sql` | `daily_production_trend` | dashboard |
+| `10_characteristic_control_chart.sql` | `characteristic_control_chart` | dashboard (control chart) |
 | `investigation/defect_onset.sql` | `investigation.defect_onset` | rule R3 |
 | `investigation/machine_events_before_onset.sql` | `investigation.machine_events_before_onset` | rule R4 |
 | `investigation/shared_material_lots.sql` | `investigation.shared_material_lots` | rule R6 |
+| `investigation/hourly_defect_rates.sql` | `investigation.hourly_defect_rates` | rule R7 |
 
-"Dashboard" means `analytics_service.DASHBOARD_QUERIES`, served by `GET /analytics/queries/{name}` with `window_start`, `window_end`, `machine_id`, `threshold`, `hours`, and `limit` query parameters (defaults: a 30-day window ending tomorrow, threshold 0.10, hours 3, limit 50). The rules are in `backend/app/investigation/rules.py`. Investigation rules use `RuleThresholds` defaults: batch review rate 0.10, event lookback 6 hours, event comparison 3 hours.
+"Dashboard" means `analytics_service.DASHBOARD_QUERIES`, served by `GET /analytics/queries/{name}` with `window_start`, `window_end`, `machine_id`, `specification_id`, `threshold`, `hours`, and `limit` query parameters (defaults: a 30-day window ending tomorrow, threshold 0.10, hours 3, limit 50). `specification_id` has no default: the endpoint answers 422 when a query that lists it (query 10) is run without it. The ids come from `GET /specifications`, a flat list of every product's specifications with `product_code`. The rules are in `backend/app/investigation/rules.py`. Investigation rules use `RuleThresholds` defaults: batch review rate 0.10, event lookback 6 hours, event comparison 3 hours, CUSUM baseline 3 hours, allowance 0.025, decision interval 0.10.
 
 All time windows are half-open: `>= :window_start AND < :window_end`.
 
@@ -269,6 +271,59 @@ CNC-03 shows 45 failed units for 46 failed inspections: one unit failed both of 
 
 **Performance.** `EXPLAIN` at demo volume (all 700 units inside the four-day window) starts from `machines` (index scan on `code`, 3 rows, Using temporary; Using filesort), reaches batches by `ref` on `ix_production_batches_machine_time`, units by `ref` on `uq_unit_batch_sequence` with the `produced_at` filter as `Using where`, and inspections by `ref` on `uq_inspection_unit_spec`. `ix_production_units_produced_at` is in `possible_keys` but not chosen when every unit is inside the window; with a one-hour window (`2026-11-02 10:00` to `11:00`) `EXPLAIN` shows a `range` scan on that index (120 rows, Using index) followed by `eq_ref` lookups to batches and machines. See [database-design.md](database-design.md), section 6.
 
+## Query 10: Per-characteristic control chart
+
+**Business question.** For one measured characteristic, how did the batch mean and the within-batch spread move over a window, and which batches fall outside the three-sigma control limits computed from that window?
+
+**Tables.** inspections, production_units, production_batches, machines, product_specifications.
+
+**Techniques.** Three chained CTEs: `window_inspections` applies the specification, time, and optional machine filters and joins up to batches and machines; `subgroups` aggregates per batch (`COUNT`, `SUM`, `AVG`, `VAR_SAMP`, `STDDEV_SAMP`, `MIN`, `MAX`), the batch being the subgroup of a classic X-bar and S chart; `limits` adds window functions `SUM(...) OVER ()` so the grand mean and the pooled standard deviation are computed once over every subgroup in the window and repeated on each row; the control limits are then evaluated per row from that row's own sample count, which is the variable-n form of the X-bar chart. `STDDEV_SAMP` and `VAR_SAMP` return NULL for a subgroup with one sample, which `SUM OVER` skips. The optional machine filter uses the same `(:machine_id IS NULL OR b.machine_id = :machine_id)` pattern as query 08. The specification row is joined by the constant `:specification_id` for the reference columns.
+
+**Formula.** With `n_i` the sample count and `s_i` the `STDDEV_SAMP` of subgroup `i`:
+
+- `grand_mean = SUM(measured_value) / COUNT(*)` over every inspection in the window, which equals the sample-size-weighted mean of the subgroup means.
+- `pooled_std_dev = SQRT( SUM((n_i - 1) * s_i^2) / SUM(n_i - 1) )` over the subgroups with `n_i >= 2`.
+- `ucl_i = grand_mean + 3 * pooled_std_dev / SQRT(n_i)` and `lcl_i = grand_mean - 3 * pooled_std_dev / SQRT(n_i)`, evaluated per subgroup. A subgroup with fewer samples gets wider limits; subgroups with the same sample count share the same limits.
+
+No c4 bias correction is applied and no S-chart limits (B3 and B4 factors) are computed; `std_dev` is returned per subgroup for plotting. When every subgroup in the window has a single sample, `pooled_std_dev` has no denominator and `ucl` and `lcl` are NULL. `mean_value`, `std_dev`, `grand_mean`, `ucl`, and `lcl` are rounded to four places; `min_value`, `max_value`, `target_value`, and the specification limits are exact `DECIMAL(10,3)` values. The grand mean and the pooled standard deviation describe the window as a whole, so a window that contains a drift (as the demo does) produces wider limits than the stable part of the process alone would.
+
+**Parameters.** `:specification_id` (required), `:window_start`, `:window_end` (half-open on `inspected_at`), `:machine_id` (NULL for all machines).
+
+**Result.** One row per batch with at least one inspection of the specification inside the window, ordered by `subgroup_start` then `batch_id`: `batch_id`, `batch_number`, `machine_code`, `subgroup_start` (the batch `started_at`), `sample_count`, `mean_value`, `std_dev`, `min_value`, `max_value`, `target_value`, `lower_spec_limit` (`target_value - tolerance`), `upper_spec_limit` (`target_value + tolerance`), `grand_mean`, `ucl`, `lcl` (the last two computed from that row's `sample_count`). A batch whose inspections straddle a window edge contributes only the inspections inside the window, so its `sample_count` is smaller than the batch quantity.
+
+**Used by.** Dashboard (control chart screen) and the SQL explorer.
+
+**Result captured** with `:specification_id = 5` (STEEL-SHAFT `diameter`, target 20.000 mm, tolerance 0.100 mm), the window above, `:machine_id = NULL`:
+
+| batch_id | batch_number | machine_code | subgroup_start | sample_count | mean_value | std_dev | min_value | max_value | target_value | lower_spec_limit | upper_spec_limit | grand_mean | ucl | lcl |
+|---------:|--------------|--------------|----------------|-------------:|-----------:|--------:|----------:|----------:|-------------:|-----------------:|-----------------:|-----------:|------:|------:|
+| 24 | SIM0001-CNC-03-01-B01 | CNC-03 | 2026-11-02 06:00:00 | 20 | 19.9906 | 0.0406 | 19.914 | 20.065 | 20.000 | 19.900 | 20.100 | 20.0442 | 20.0653 | 20.0231 |
+| 25 | SIM0001-CNC-03-01-B02 | CNC-03 | 2026-11-02 06:30:00 | 20 | 20.0090 | 0.0364 | 19.931 | 20.068 | 20.000 | 19.900 | 20.100 | 20.0442 | 20.0653 | 20.0231 |
+| 26 | SIM0001-CNC-03-01-B03 | CNC-03 | 2026-11-02 07:00:00 | 20 | 20.0112 | 0.0344 | 19.912 | 20.066 | 20.000 | 19.900 | 20.100 | 20.0442 | 20.0653 | 20.0231 |
+| 27 | SIM0001-CNC-03-01-B04 | CNC-03 | 2026-11-02 07:30:00 | 20 | 19.9940 | 0.0249 | 19.951 | 20.040 | 20.000 | 19.900 | 20.100 | 20.0442 | 20.0653 | 20.0231 |
+| 28 | SIM0001-CNC-03-02-B01 | CNC-03 | 2026-11-02 08:00:00 | 20 | 19.9964 | 0.027 | 19.958 | 20.064 | 20.000 | 19.900 | 20.100 | 20.0442 | 20.0653 | 20.0231 |
+| 29 | SIM0001-CNC-03-02-B02 | CNC-03 | 2026-11-02 08:30:00 | 20 | 20.0257 | 0.0225 | 19.989 | 20.075 | 20.000 | 19.900 | 20.100 | 20.0442 | 20.0653 | 20.0231 |
+| 30 | SIM0001-CNC-03-02-B03 | CNC-03 | 2026-11-02 09:00:00 | 20 | 20.0426 | 0.0317 | 19.999 | 20.101 | 20.000 | 19.900 | 20.100 | 20.0442 | 20.0653 | 20.0231 |
+| 31 | SIM0001-CNC-03-02-B04 | CNC-03 | 2026-11-02 09:30:00 | 20 | 20.0470 | 0.0282 | 19.987 | 20.095 | 20.000 | 19.900 | 20.100 | 20.0442 | 20.0653 | 20.0231 |
+| 32 | SIM0001-CNC-03-03-B01 | CNC-03 | 2026-11-02 10:00:00 | 20 | 20.0758 | 0.0328 | 20.013 | 20.130 | 20.000 | 19.900 | 20.100 | 20.0442 | 20.0653 | 20.0231 |
+| 33 | SIM0001-CNC-03-03-B02 | CNC-03 | 2026-11-02 10:30:00 | 20 | 20.0970 | 0.0318 | 20.045 | 20.151 | 20.000 | 19.900 | 20.100 | 20.0442 | 20.0653 | 20.0231 |
+| 34 | SIM0001-CNC-03-03-B03 | CNC-03 | 2026-11-02 11:00:00 | 20 | 20.1111 | 0.0326 | 20.069 | 20.197 | 20.000 | 19.900 | 20.100 | 20.0442 | 20.0653 | 20.0231 |
+| 35 | SIM0001-CNC-03-03-B04 | CNC-03 | 2026-11-02 11:30:00 | 20 | 20.1301 | 0.0299 | 20.041 | 20.178 | 20.000 | 19.900 | 20.100 | 20.0442 | 20.0653 | 20.0231 |
+
+Only CNC-03 appears because it is the only machine that makes the steel shaft, so `:machine_id = 3` returns the same twelve rows and `:machine_id = 1` returns none. The within-batch spread stays between 0.0225 and 0.0406 mm throughout, while the batch mean drifts from 19.99 mm to 20.13 mm after the 08:00 tool-wear event: the first five batches sit below `lcl`, batches 29 to 31 are inside the limits, and the last four are above `ucl`, which is the pattern of a shifting mean with a stable spread. The limits are narrow (0.042 mm wide) and identical on every row because every subgroup has 20 samples, so each row divides the pooled standard deviation by `SQRT(20)`. The batch mean starts climbing at 08:30 (batch 29), one batch before the first failing unit (batch 30, `max_value` 20.101) and three batches before the first batch that query 08 flags for review at 10:00. `std_dev` for batch 28 prints as 0.027 because `STDDEV_SAMP` returns a DOUBLE and `ROUND` drops the trailing zero.
+
+With a one-hour window (`2026-11-02 10:00` to `11:00`) the query returns three rows: batch 31 with `sample_count` 1 (its last unit was inspected exactly at 10:00) and a NULL `std_dev`, batch 32 with 20 samples, and batch 33 with 19 (its last unit falls on 11:00, outside the half-open window). This shows the edge behaviour: subgroups are cut at the window boundary rather than extended beyond it. It also shows the per-row limits. The three rows share `grand_mean` 20.0842 and a pooled standard deviation of 0.0319 (batch 31 contributes nothing to it because `n_i - 1 = 0`), but each row divides by its own `SQRT(n_i)`:
+
+| batch_id | sample_count | mean_value | grand_mean | ucl | lcl |
+|---------:|-------------:|-----------:|-----------:|------:|------:|
+| 31 | 1 | 20.0540 | 20.0842 | 20.1799 | 19.9885 |
+| 32 | 20 | 20.0758 | 20.0842 | 20.1056 | 20.0628 |
+| 33 | 19 | 20.0947 | 20.0842 | 20.1062 | 20.0622 |
+
+Batch 31 is judged against limits 0.19 mm wide (`3 * 0.0319 / SQRT(1)`), batch 32 against limits 0.043 mm wide (`3 * 0.0319 / SQRT(20)`), and batch 33 against limits slightly wider than batch 32 because it has one sample fewer. A single measurement is therefore not flagged as out of control merely because it differs from the grand mean by more than a full subgroup would be allowed to.
+
+**Performance.** Since revision `6c1f0d2a9b47` the table has `ix_inspections_spec_time (specification_id, inspected_at)`, which covers both predicates of the `window_inspections` CTE; it replaced the implicit single-column index on the `specification_id` foreign key. `EXPLAIN` at demo volume with `:machine_id = NULL` and the four-day window, where the specification's 240 inspections are a sixth of the 1,400-row table, does not use it: the optimizer walks from `product_specifications` (`const`) and `machines` (3 rows, `Using temporary` for the `GROUP BY`) through `production_batches` (35 rows, hash join) and `production_units` (`ref` on `uq_unit_batch_sequence`, 20 rows per batch) to `inspections` by `eq_ref` on `uq_inspection_unit_spec` with the time and specification filters as `Using where`; `ix_inspections_time_result`, `ix_inspections_time_id`, and `ix_inspections_spec_time` are all in `possible_keys`. The final `ORDER BY` is a filesort over the subgroup rows. With a one-hour window the plan starts from `inspections` as a `range` scan on `ix_inspections_spec_time` (40 rows, `Using index condition`) followed by `eq_ref` lookups to units and batches, and with a ten-minute window the same range scan reads 7 rows; before the composite index the one-hour window could not use an index at all, because about 240 inspections per hour arrive across all six specifications and neither single predicate was selective enough. This is the production case, where the window is small relative to history. With `:machine_id = 3` the plan starts from `machines` (`const`) and reads `production_batches` by `ref` on `ix_production_batches_machine_time` (12 rows, `Using where; Using index`), `production_units` by `ref` on `uq_unit_batch_sequence` (`Using index`), and `inspections` by `eq_ref` on `uq_inspection_unit_spec` with the time filter as `Using where`. The window functions run over the subgroup set, at most one row per batch, and the per-row limits add one `SQRT` per subgroup row.
+
 ## Investigation query: defect_onset
 
 **Business question.** When did a machine's defect rate start to rise?
@@ -346,6 +401,36 @@ The onset bucket under the default threshold is 10:00, two hours after the tool-
 Lots L203 and L202 are shared among the flagged batches, but L203 was also used by three batches that were not flagged, and the dominant defect is oversize diameter following a tool-wear event; the engineer, not the query, decides what that means.
 
 **Performance.** `EXPLAIN`: `production_batches` as a `range` on the primary key for the `IN` list (4 rows), `batch_materials` by primary key prefix (Using index), lots by primary key; the total-usage subquery is a `DEPENDENT SUBQUERY` on the implicit `material_lot_id` index.
+
+## Investigation query: hourly_defect_rates
+
+**Business question.** Hour by hour, how many units did a machine inspect and how many failed, so that a statistical onset test can be run over the series?
+
+**Tables.** inspections, production_units, production_batches.
+
+**Techniques.** `DATE_FORMAT(i.inspected_at, '%Y-%m-%dT%H:00:00')` to bucket by hour (the same bucketing as `defect_onset`); conditional `SUM(i.result = 'FAIL')`; `ROUND(..., 4)` on the rate; half-open window. No window functions: the cumulative statistic is computed by rule R7 in Python so that the formula (reference, allowance, decision interval) is stated once, in `RuleThresholds`, rather than duplicated in SQL.
+
+**Parameters.** `:machine_id`, `:window_start`, `:window_end`.
+
+**Result.** One row per hour bucket, oldest first: `inspected_count`, `failed_count`, `defect_rate`. Hours with no inspections are simply absent; there is no calendar scaffold, so consecutive rows are not necessarily consecutive clock hours.
+
+**Used by.** Rule R7, which takes the pooled rate of the first three rows as the CUSUM reference, accumulates `max(0, S + defect_rate - reference - 0.025)` over the rows, and appends `cusum` and `signal` (`cusum >= 0.10`) to each row before storing them on the evidence card. The stored rows therefore have two more columns than the query returns.
+
+**Result captured** with `:machine_id = 3` and the window above:
+
+| bucket_start | inspected_count | failed_count | defect_rate |
+|--------------|----------------:|-------------:|------------:|
+| 2026-11-02T06:00:00 | 78 | 0 | 0.0000 |
+| 2026-11-02T07:00:00 | 80 | 0 | 0.0000 |
+| 2026-11-02T08:00:00 | 80 | 0 | 0.0000 |
+| 2026-11-02T09:00:00 | 80 | 1 | 0.0125 |
+| 2026-11-02T10:00:00 | 80 | 13 | 0.1625 |
+| 2026-11-02T11:00:00 | 80 | 31 | 0.3875 |
+| 2026-11-02T12:00:00 | 2 | 1 | 0.5000 |
+
+With these rows R7 computes a reference of 0.0000 from the first three hours and a statistic of 0, 0, 0, 0, 0.1375, 0.5, 0.975; the first signal is the 10:00 bucket, the same hour `defect_onset` reports under the 0.10 threshold.
+
+**Performance.** `EXPLAIN`: batches by `ix_production_batches_machine_time` (`ref`, const machine id, Using index), units by `uq_unit_batch_sequence` (Using index), inspections by `uq_inspection_unit_spec` with the time filter as `Using where`; one temporary table for the `GROUP BY` and a filesort for the ordering. The plan is the same as `defect_onset` without the window-function pass.
 
 ## Reproducing the results
 

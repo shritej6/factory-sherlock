@@ -2,10 +2,11 @@
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.clock import now
 from app.core.exceptions import ConflictError, NotFoundError
+from app.core.mysql_errors import MYSQL_DUPLICATE_KEY, mysql_error_code
 from app.domain.state_machines import MACHINE_TRANSITIONS, assert_transition
 from app.models import (
     DefectType,
@@ -18,6 +19,7 @@ from app.models import (
     ProductSpecification,
     Severity,
 )
+from app.repositories.pagination import PageParams, PageResult, paginate
 from app.schemas.catalog import MachineCreate, MaterialLotCreate, ProductCreate, ProductUpdate
 
 
@@ -26,11 +28,14 @@ def _flush_or_conflict(session: Session, what: str) -> None:
 
     The unique constraint is the real guard against duplicates (two concurrent
     requests cannot both succeed); this just turns its failure into a clean
-    client error.
+    client error. Any other integrity failure (a missing parent row, a CHECK
+    constraint) is not a duplicate and is left to the API error handlers.
     """
     try:
         session.flush()
     except IntegrityError as exc:
+        if mysql_error_code(exc) != MYSQL_DUPLICATE_KEY:
+            raise
         raise ConflictError(f"{what} already exists") from exc
 
 
@@ -65,6 +70,17 @@ def update_product(session: Session, product_id: int, data: ProductUpdate) -> Pr
         setattr(product, field, value)
     session.flush()
     return product
+
+
+def list_specifications(session: Session) -> list[ProductSpecification]:
+    """Every specification with its product loaded, ordered by product code then characteristic."""
+    stmt = (
+        select(ProductSpecification)
+        .join(ProductSpecification.product)
+        .options(joinedload(ProductSpecification.product))
+        .order_by(Product.code, ProductSpecification.characteristic)
+    )
+    return list(session.scalars(stmt))
 
 
 # Machines
@@ -116,16 +132,15 @@ def change_machine_status(
 
 
 def list_machine_events(
-    session: Session, machine_id: int, *, limit: int = 100
-) -> list[MachineEvent]:
+    session: Session, machine_id: int, paging: PageParams
+) -> PageResult[MachineEvent]:
     get_machine(session, machine_id)
     stmt = (
         select(MachineEvent)
         .where(MachineEvent.machine_id == machine_id)
         .order_by(MachineEvent.occurred_at.desc(), MachineEvent.id.desc())
-        .limit(limit)
     )
-    return list(session.scalars(stmt))
+    return paginate(session, stmt, paging)
 
 
 # Material lots and defect types

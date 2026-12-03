@@ -2,7 +2,7 @@
 
 Every rule the system enforces, with the layer that enforces it. Enforcement layers:
 
-- MySQL constraint: declared in the Alembic migration (`backend/migrations/versions/20261104_0106_create_manufacturing_schema.py`) and visible in `database/schema/schema.sql`. Holds even for rows written outside the application.
+- MySQL constraint: declared in the Alembic migrations under `backend/migrations/versions/` and visible in `database/schema/schema.sql`. Holds even for rows written outside the application.
 - Domain state machine: transition tables in `backend/app/domain/state_machines.py`, applied through `assert_transition`, which raises `InvalidTransitionError` (HTTP 422).
 - Service check: Python logic in `backend/app/services/*.py` that raises `ValidationError` (422), `NotFoundError` (404), or `ConflictError` (409).
 - Schema validation: Pydantic models in `backend/app/schemas/*.py`; failures return 422 with per-field messages.
@@ -18,7 +18,7 @@ Where a rule is enforced at more than one layer, all layers are listed; the firs
 | BR-02 | Only active users can log in or use a token. | Service check (`auth_service.authenticate`, `get_active_user`) |
 | BR-03 | Login failures return one generic message regardless of cause. | Service check (`auth_service.authenticate`) |
 | BR-04 | A token expires after `JWT_ACCESS_TOKEN_MINUTES`. | Service check (`core/security.decode_access_token`) |
-| BR-05 | Reads require any authenticated user; writes require the role on the route: OPERATOR set (ADMIN, ENGINEER, OPERATOR) for machine status, order status, batch start and completion, inspections, alert acknowledgement; ENGINEER set (ADMIN, ENGINEER) for products, machines, material lots, order creation and edit, quarantine, investigations, simulation. | Service check (`api/deps.py::require_roles`) |
+| BR-05 | Reads require any authenticated user; writes require the role on the route: OPERATOR set (ADMIN, ENGINEER, OPERATOR) for machine status, order status, batch start and completion, inspections, inspection import, alert acknowledgement, the overdue order check; ENGINEER set (ADMIN, ENGINEER) for products, machines, material lots, order creation and edit, quarantine, investigations, simulation. | Service check (`api/deps.py::require_roles`) |
 | BR-06 | The role in the token is informational; the database row decides. | Service check (`api/deps.py::get_current_user`) |
 
 ## Reference data
@@ -72,18 +72,18 @@ Where a rule is enforced at more than one layer, all layers are listed; the firs
 | BR-55 | Order status change, batch, material links, and units are written atomically. | Service check plus request transaction (`core/database.get_db_session`) |
 | BR-56 | Batch status transitions: IN_PROGRESS to COMPLETED or QUARANTINED; COMPLETED to QUARANTINED; QUARANTINED is terminal. | Domain state machine (`BATCH_TRANSITIONS`) via `complete_batch`, `quarantine_batch` |
 | BR-57 | Completing a batch sets `completed_at` and adds its quantity to the order; it is refused if that would exceed the planned quantity. | Service check (`complete_batch`, 409); MySQL constraint (`ck_order_completed_within_planned`) |
-| BR-58 | Deleting a batch removes its units, material links, and investigation links; a batch cannot be deleted while referenced otherwise (no delete endpoint exists). | MySQL constraint (CASCADE on `production_units`, `batch_materials`, `investigation_batches`) |
+| BR-58 | A batch cannot be deleted while it has units, material links, or investigation links; the database refuses the delete rather than removing dependent history (no delete endpoint exists). | MySQL constraint (ON DELETE RESTRICT on `production_units.batch_id`, `batch_materials.batch_id`, `investigation_batches.batch_id`) |
 
 ## Quality
 
 | ID | Rule | Enforced by |
 |----|------|-------------|
-| BR-60 | A measurement passes when `abs(measured - target) <= tolerance`; otherwise it fails. | Domain function (`evaluate_measurement`) used by `quality_service.record_inspection` and the simulator |
-| BR-61 | A failed measurement is classified by characteristic: diameter characteristics (`diameter`, `outer_diameter`, `bore_diameter`) to OVERSIZE_DIAMETER or UNDERSIZE_DIAMETER by sign; `hole_position` to HOLE_POSITION_DEVIATION; others to DIMENSIONAL_DEVIATION. | Domain function (`classify_defect`) |
+| BR-60 | A measurement passes when `abs(measured - target) <= tolerance`; otherwise it fails. | Domain function (`evaluate_measurement`) called by `quality_service.record_inspection` (manual entry), by `inspection_import._resolve_row` for every row of the CSV import, and by the simulator |
+| BR-61 | A failed measurement is classified by characteristic: diameter characteristics (`diameter`, `outer_diameter`, `bore_diameter`) to OVERSIZE_DIAMETER or UNDERSIZE_DIAMETER by sign; `hole_position` to HOLE_POSITION_DEVIATION; others to DIMENSIONAL_DEVIATION. | Domain function (`classify_defect`) inside `evaluate_measurement`, which both `record_inspection` and the CSV import call, so manual and imported inspections are classified identically |
 | BR-62 | The specification must belong to the product of the unit's order. | Service check (`record_inspection`) |
-| BR-63 | The computed defect code is always attached to a failed inspection; additional codes supplied by the operator must exist; a passing inspection cannot carry defect codes. | Service check (`record_inspection`) |
-| BR-64 | A unit has at most one inspection per specification. | MySQL constraint (`uq_inspection_unit_spec`); service check (409 via `_flush_or_conflict`) |
-| BR-65 | Measured values have at most three decimals. | Schema validation (`InspectionCreate`, `decimal_places=3`); MySQL constraint (`NUMERIC(10,3)`) |
+| BR-63 | The computed defect code is always attached to a failed inspection; additional codes supplied by the operator must exist; a passing inspection cannot carry defect codes. | Service check (`record_inspection`); the CSV import repeats the unknown-code and passing-measurement checks per row in `inspection_import._rule_errors` so the 422 names the row, then writes the rows in bulk |
+| BR-64 | A unit has at most one inspection per specification. | MySQL constraint (`uq_inspection_unit_spec`); service check (409 via `_flush_or_conflict`); the CSV import rejects a pair that is already inspected or repeated within the file with a row-level 422 before anything is written (`inspection_import._rule_errors`, `inspection_csv._duplicate_error`) |
+| BR-65 | Measured values have at most three decimals. | Schema validation (`InspectionCreate`, `decimal_places=3`); service check for CSV rows (`inspection_csv._parse_measured`: at most 3 decimal places, absolute value below 10000000); MySQL constraint (`NUMERIC(10,3)`) |
 | BR-66 | The stored PASS/FAIL result is not recomputed when a specification changes. | Service check (result persisted at inspection time; model docstring) |
 | BR-67 | Defect rate is `failed / inspected` rounded to four decimals, and 0 when nothing was inspected. | Domain function (`defect_rate`), mirrored in SQL with `NULLIF` and `ROUND(..., 4)` |
 | BR-68 | A simulated batch whose defect rate reaches 0.15 raises a HIGH_DEFECT_RATE alert, once per consecutive run above the threshold. | Service check (`simulation/engine.py`) |
@@ -125,8 +125,34 @@ Where a rule is enforced at more than one layer, all layers are listed; the firs
 | BR-94 | Simulated state transitions obey `MACHINE_TRANSITIONS`. | Domain state machine (`MachineStateTracker.transition`) |
 | BR-95 | All simulated rows are written in one transaction. | Service check plus request transaction |
 
+## Overdue order alerts
+
+The check runs on demand through `POST /api/v1/analytics/alerts/checks/overdue-orders` (Operator role set, no request body) and through `uv run python -m app.jobs.check_overdue_orders` (`make check-overdue`). Both call `alert_service.raise_overdue_order_alerts`. The endpoint always judges due dates against the server clock; only the command line job accepts `--as-of`, to replay a check for a past moment.
+
+| ID | Rule | Enforced by |
+|----|------|-------------|
+| BR-100 | An order is overdue when its `due_date` is before the check date and its status is PLANNED, RELEASED, or IN_PROGRESS. The check date is the server clock; a client of the HTTP endpoint cannot supply one. Only `app.jobs.check_overdue_orders --as-of` may set another check date, to replay a past check. COMPLETED and CANCELLED orders and orders without a due date are never overdue; an order due on the check date is not yet overdue. | Service check (`alert_service.overdue_orders`, `OPEN_ORDER_STATES`, `days_late`); route (`routes/analytics.check_overdue_orders` takes no body) |
+| BR-101 | Each overdue order gets one ORDER_OVERDUE alert linked through `alerts.production_order_id`, carrying the order's `machine_id` when it has one and `created_at` equal to the check date (the server clock for the endpoint, `--as-of` for a replayed job run). An alert can therefore not be back-dated or raised early through the API. | Service check (`raise_overdue_order_alerts`); MySQL constraint (`fk_alerts_production_order`) |
+| BR-102 | Severity is WARNING when the order is 1 to 2 days late and CRITICAL from the third day. The message is `Order <order_number> is <n> day(s) overdue (due <due_date>)`. | Service check (`overdue_severity`, `CRITICAL_AFTER_DAYS`, `overdue_message`) |
+| BR-103 | The check is idempotent: at most one open (unacknowledged) ORDER_OVERDUE alert exists per order, however often and however concurrently the check runs. Checks that overlap are serialised on the overdue order rows (`SELECT ... FOR UPDATE`), so the second one sees the first one's alerts and raises nothing for them. After an alert is acknowledged, the next check raises a fresh alert (with the current days late and severity) if the order is still overdue. | Service check (`overdue_orders` and `_orders_with_open_alert` lock the rows they read); MySQL has no partial unique index for this |
+| BR-104 | Deleting an order keeps its alerts and clears the link; the alert text still names the order number. Acknowledging an alert never touches the link. | MySQL constraint (`alerts.production_order_id` ON DELETE SET NULL); `analytics_service.acknowledge_alert` writes only `acknowledged_at` and `acknowledged_by` |
+
+## Inspection import
+
+`POST /api/v1/inspections/import` (Operator role set) loads a CSV file through `inspection_csv.parse_csv` (file format, no database access) and `inspection_import.import_csv` (reference resolution, in-memory evaluation, bulk persistence). The rules of the Quality section apply to every imported row because each row is evaluated with the same `domain.quality_rules.evaluate_measurement` call that `quality_service.record_inspection` uses, and the import repeats the service's reference checks per row before writing; the rules below are specific to the file. The full format is in `docs/quality/inspection-import.md`.
+
+| ID | Rule | Enforced by |
+|----|------|-------------|
+| BR-110 | The upload is one multipart field `file` with content type `text/csv`, `application/csv`, or `application/vnd.ms-excel`, or `application/octet-stream` when the file name ends in `.csv`; it is UTF-8 (a byte order mark is accepted), not empty, at most 1 MiB, and holds at most 5000 data rows. The whole request body (file plus multipart framing) is capped at 1 MiB + 64 KiB by `BodySizeLimitMiddleware`, which answers 413 before the route reads the file. | Service check (`inspection_import.decode_upload`, `inspection_csv.parse_csv`, `MAX_FILE_BYTES`, `MAX_DATA_ROWS`); the route reads at most one byte past the size limit; ASGI middleware (`api/body_limit.py`, `IMPORT_BODY_LIMIT`) for the 413 |
+| BR-111 | A header row is required; column names are matched after trimming and lower-casing; `serial_number`, `characteristic`, and `measured_value` are required, `inspected_at` and `defect_type_codes` optional; an unknown, duplicated, or missing column rejects the whole file; blank lines are ignored. | Service check (`inspection_csv._read_header`, `_is_blank`) |
+| BR-112 | Per row: `serial_number` (at most 40 characters) and `characteristic` (at most 50) are non-empty; `measured_value` is an optional sign, ASCII digits, and at most 3 decimal places after a `.` (no exponent, no thousands separator, no other scripts' digits; `20.0400` is rejected as four places) with an absolute value below 10000000; `inspected_at` is empty or an ISO 8601 timestamp without a UTC offset (fractional seconds are dropped; empty means the request time, shared by every row); `defect_type_codes` is empty or codes matching `CODE_PATTERN` separated by `\|`, at most 10 distinct codes; a row with the wrong number of values is rejected. | Service check (`inspection_csv._parse_record` and its field parsers) |
+| BR-113 | `serial_number` must name an existing production unit and `characteristic` a specification of that unit's product; both are matched without regard to case (the serial number is upper-cased, because stored serial numbers derive from upper-case order numbers and machine codes; the characteristic is compared lower-cased). | Service check (`inspection_csv._parse_serial`, `inspection_import._resolve_row`, `_load_lookups`) |
+| BR-114 | The same `serial_number` and `characteristic` pair appears at most once per file and must not already have an inspection in the database. A pair that another request records between the validation reads and the write is reported as a row error (`Another import recorded this unit and characteristic first`), not as a 409 or a 500. | Service check (`inspection_csv._duplicate_error`, `inspection_import._rule_errors`); MySQL constraint (`uq_inspection_unit_spec`, whose 1062 error the import catches inside a savepoint in `_write_inspections`) |
+| BR-115 | The import is all or nothing: every row is validated before any write; one problem returns 422 with `details.errors` as a list of `{row, field, message}` objects sorted by row, and no inspection is written; otherwise every row is written in the request transaction with chunked multi-row INSERTs (1000 rows per statement, `inspections` then `inspection_defects`, ids selected back by unit and specification) and the response is 201 with `imported`, `failed_inspections`, and `inspection_ids` in file order. | Service check (`inspection_import.import_csv`) plus request transaction (`core/database.get_db_session`) |
+| BR-116 | Error messages name the row, the column, and the rule that failed; they never repeat free text from the file, and nothing from the file is logged (the success log line carries counts only). | Service check by convention (`inspection_csv` module docstring, `import_csv` logging); reviewed in code review |
+
 ## Rules stated in the brief but not enforced in code
 
 - Material consumption is not reconciled: `quantity_used` may exceed `quantity_received`, and lots are never marked CONSUMED.
 - Two simulation faults on the same machine and batch index are not rejected; the last one listed wins.
-- Order `due_date` is informational; nothing prevents completing an order late, and the ORDER_OVERDUE alert type is never raised by the application (the `production_performance` query labels overdue orders instead).
+- Order `due_date` does not block anything: nothing prevents completing an order late. Overdue orders are reported by the ORDER_OVERDUE check (BR-100 to BR-104) and labelled by the `production_performance` query; neither changes the order.

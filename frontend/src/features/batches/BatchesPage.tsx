@@ -6,10 +6,12 @@ import { DataTable } from '@/components/ui/DataTable';
 import { Disclosure } from '@/components/ui/Disclosure';
 import { SelectField } from '@/components/ui/Field';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { PageBody, Pagination } from '@/components/ui/Pagination';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-import { ErrorState, InlineNotice, LoadingState } from '@/components/ui/States';
-import { useBatches, useMachines, useMaterialLots, useOrders } from '@/hooks/queries';
+import { ErrorNotice, ErrorState, InlineNotice, LoadingState } from '@/components/ui/States';
+import { LOOKUP_PAGE, useBatches, useMachines, useMaterialLots, useOrders } from '@/hooks/queries';
 import { useAuth } from '@/hooks/useAuth';
+import { usePageState } from '@/hooks/usePageState';
 import type { BatchStatus, ProductionBatch } from '@/types/api';
 import { BATCH_STATUSES } from '@/types/constants';
 import { formatDateTime, formatNumber, titleCase } from '@/utils/format';
@@ -24,21 +26,18 @@ export function BatchesPage() {
   const [orderId, setOrderId] = useState('');
   const [machineId, setMachineId] = useState(searchParams.get('machine') ?? '');
   const [status, setStatus] = useState<BatchStatus | ''>('');
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<unknown>(null);
   const filters = {
     ...(orderId ? { order_id: Number(orderId) } : {}),
     ...(machineId ? { machine_id: Number(machineId) } : {}),
+    ...(status ? { status } : {}),
   };
-  const batches = useBatches(filters);
-  const orders = useOrders();
+  const { page, setPage, resetOffset } = usePageState();
+  const batches = useBatches({ ...filters, ...page });
+  const orders = useOrders(LOOKUP_PAGE);
   const machines = useMachines();
   const lots = useMaterialLots();
 
-  const visible = batches.data?.filter((b) => !status || b.status === status) ?? [];
-  const orderNumbers = useMemo(
-    () => new Map(orders.data?.map((o) => [o.id, o.order_number])),
-    [orders.data],
-  );
   const machineCodes = useMemo(
     () => new Map(machines.data?.map((m) => [m.id, m.code])),
     [machines.data],
@@ -47,7 +46,6 @@ export function BatchesPage() {
     () => new Map(lots.data?.map((l) => [l.id, l.lot_number])),
     [lots.data],
   );
-  const orderNumber = (id: number) => orderNumbers.get(id) ?? `#${id}`;
   const machineCode = (id: number) => machineCodes.get(id) ?? `#${id}`;
   const lotNumber = (id: number) => lotNumbers.get(id) ?? `#${id}`;
 
@@ -57,7 +55,7 @@ export function BatchesPage() {
       header: 'Batch',
       render: (b) => (
         <span
-          className={`font-mono font-medium ${b.id === highlightedId ? 'rounded-sm bg-accent-soft px-1 text-accent' : ''}`}
+          className={`font-mono font-medium ${b.id === highlightedId ? 'bg-accent-soft px-1 text-accent' : ''}`}
         >
           {b.batch_number}
         </span>
@@ -66,7 +64,7 @@ export function BatchesPage() {
     {
       key: 'order',
       header: 'Order',
-      render: (b) => <span className="font-mono">{orderNumber(b.production_order_id)}</span>,
+      render: (b) => <span className="font-mono">{b.order_number}</span>,
     },
     {
       key: 'machine',
@@ -120,9 +118,16 @@ export function BatchesPage() {
         }
       />
       <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-3 lg:max-w-3xl">
-        <SelectField label="Order" value={orderId} onChange={(e) => setOrderId(e.target.value)}>
+        <SelectField
+          label="Order"
+          value={orderId}
+          onChange={(e) => {
+            setOrderId(e.target.value);
+            resetOffset();
+          }}
+        >
           <option value="">All orders</option>
-          {orders.data?.map((o) => (
+          {orders.data?.items.map((o) => (
             <option key={o.id} value={o.id}>
               {o.order_number}
             </option>
@@ -131,7 +136,10 @@ export function BatchesPage() {
         <SelectField
           label="Machine"
           value={machineId}
-          onChange={(e) => setMachineId(e.target.value)}
+          onChange={(e) => {
+            setMachineId(e.target.value);
+            resetOffset();
+          }}
         >
           <option value="">All machines</option>
           {machines.data?.map((m) => (
@@ -143,7 +151,10 @@ export function BatchesPage() {
         <SelectField
           label="Status"
           value={status}
-          onChange={(e) => setStatus(e.target.value as BatchStatus | '')}
+          onChange={(e) => {
+            setStatus(e.target.value as BatchStatus | '');
+            resetOffset();
+          }}
         >
           <option value="">All statuses</option>
           {BATCH_STATUSES.map((s) => (
@@ -161,9 +172,9 @@ export function BatchesPage() {
           </InlineNotice>
         </div>
       )}
-      {actionError && (
+      {actionError !== null && (
         <div className="mb-3">
-          <InlineNotice tone="error">{actionError}</InlineNotice>
+          <ErrorNotice error={actionError} />
         </div>
       )}
       <div className="panel">
@@ -174,13 +185,25 @@ export function BatchesPage() {
           </div>
         )}
         {batches.data && (
-          <DataTable
-            columns={columns}
-            rows={visible}
-            rowKey={(b) => b.id}
-            caption="Production batches"
-            emptyTitle="No batches match these filters"
-          />
+          <>
+            <PageBody loading={batches.isPlaceholderData}>
+              <DataTable
+                columns={columns}
+                rows={batches.data.items}
+                rowKey={(b) => b.id}
+                caption="Production batches"
+                emptyTitle="No batches match these filters"
+              />
+            </PageBody>
+            <Pagination
+              total={batches.data.total}
+              limit={page.limit}
+              offset={page.offset}
+              onChange={setPage}
+              label="Production batches"
+              className="px-4"
+            />
+          </>
         )}
       </div>
     </>

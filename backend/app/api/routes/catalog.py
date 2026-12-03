@@ -1,6 +1,6 @@
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, status
 
-from app.api.deps import CurrentUser, DbSession, Engineer, Operator
+from app.api.deps import CurrentUser, DbSession, Engineer, Operator, Paging
 from app.schemas.catalog import (
     DefectTypeRead,
     MachineCreate,
@@ -12,7 +12,9 @@ from app.schemas.catalog import (
     ProductCreate,
     ProductRead,
     ProductUpdate,
+    SpecificationListItem,
 )
+from app.schemas.common import Page
 from app.services import catalog_service
 
 router = APIRouter(tags=["catalog"])
@@ -40,6 +42,23 @@ def update_product(
     return ProductRead.model_validate(catalog_service.update_product(session, product_id, body))
 
 
+@router.get("/specifications", response_model=list[SpecificationListItem])
+def list_specifications(session: DbSession, _: CurrentUser) -> list[SpecificationListItem]:
+    """Flat list of every product's specifications, so a chart can pick one by id."""
+    return [
+        SpecificationListItem(
+            id=spec.id,
+            product_id=spec.product_id,
+            product_code=spec.product.code,
+            characteristic=spec.characteristic,
+            target_value=spec.target_value,
+            tolerance=spec.tolerance,
+            unit=spec.unit,
+        )
+        for spec in catalog_service.list_specifications(session)
+    ]
+
+
 @router.get("/machines", response_model=list[MachineRead])
 def list_machines(session: DbSession, _: CurrentUser) -> list[MachineRead]:
     return [MachineRead.model_validate(m) for m in catalog_service.list_machines(session)]
@@ -65,12 +84,12 @@ def change_machine_status(
     return MachineRead.model_validate(machine)
 
 
-@router.get("/machines/{machine_id}/events", response_model=list[MachineEventRead])
+@router.get("/machines/{machine_id}/events", response_model=Page[MachineEventRead])
 def list_machine_events(
-    session: DbSession, _: CurrentUser, machine_id: int, limit: int = Query(100, ge=1, le=500)
-) -> list[MachineEventRead]:
-    events = catalog_service.list_machine_events(session, machine_id, limit=limit)
-    return [MachineEventRead.model_validate(e) for e in events]
+    session: DbSession, _: CurrentUser, machine_id: int, paging: Paging
+) -> Page[MachineEventRead]:
+    result = catalog_service.list_machine_events(session, machine_id, paging)
+    return Page[MachineEventRead].from_result(result, paging, MachineEventRead.model_validate)
 
 
 @router.get("/material-lots", response_model=list[MaterialLotRead])

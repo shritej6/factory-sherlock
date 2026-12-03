@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.clock import now
 from app.core.exceptions import NotFoundError, ValidationError
 from app.models import Alert
+from app.repositories.pagination import PageParams, PageResult, paginate
 from app.repositories.query_runner import SqlQueryRunner
 from app.repositories.sql_loader import load_sql, query_names
 
@@ -20,6 +21,12 @@ DASHBOARD_QUERIES = {
     "production_performance": ("limit",),
     "batches_requiring_review": ("window_start", "window_end", "threshold", "machine_id"),
     "quality_after_machine_events": ("machine_id", "window_start", "window_end", "hours"),
+    "characteristic_control_chart": (
+        "specification_id",
+        "window_start",
+        "window_end",
+        "machine_id",
+    ),
 }
 
 
@@ -34,6 +41,8 @@ def run_dashboard_query(session: Session, name: str, params: dict[str, Any]) -> 
     allowed = DASHBOARD_QUERIES[name]
     if "window_end" in allowed and params["window_end"] <= params["window_start"]:
         raise ValidationError("window_end must be after window_start")
+    if "specification_id" in allowed and params.get("specification_id") is None:
+        raise ValidationError("specification_id is required for this query")
     bound = {k: params.get(k) for k in allowed}
     rows = SqlQueryRunner(session).run(name, bound)
     return {"query": name, "sql": load_sql(name), "params": _jsonable(bound), "rows": rows}
@@ -66,9 +75,9 @@ def list_query_catalog() -> list[dict[str, object]]:
     return catalog
 
 
-def recent_alerts(session: Session, *, limit: int = 20) -> list[Alert]:
-    stmt = select(Alert).order_by(Alert.created_at.desc(), Alert.id.desc()).limit(limit)
-    return list(session.scalars(stmt))
+def recent_alerts(session: Session, paging: PageParams) -> PageResult[Alert]:
+    stmt = select(Alert).order_by(Alert.created_at.desc(), Alert.id.desc())
+    return paginate(session, stmt, paging)
 
 
 def acknowledge_alert(session: Session, alert_id: int, *, user_id: int) -> Alert:

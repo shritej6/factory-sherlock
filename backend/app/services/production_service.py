@@ -1,5 +1,7 @@
 """Production orders and batches: the manufacturing execution workflow."""
 
+from collections.abc import Sequence
+
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, selectinload
 
@@ -15,6 +17,7 @@ from app.models import (
     ProductionOrder,
     ProductionUnit,
 )
+from app.repositories.pagination import PageParams, PageResult, paginate
 from app.schemas.production import (
     ProductionBatchCreate,
     ProductionOrderCreate,
@@ -30,13 +33,25 @@ PRODUCIBLE_ORDER_STATES = frozenset({OrderStatus.RELEASED, OrderStatus.IN_PROGRE
 # Orders
 
 
-def list_orders(session: Session, *, status: OrderStatus | None = None) -> list[ProductionOrder]:
+def list_orders(
+    session: Session, paging: PageParams, *, status: OrderStatus | None = None
+) -> PageResult[ProductionOrder]:
     stmt = select(ProductionOrder).order_by(
         ProductionOrder.created_at.desc(), ProductionOrder.id.desc()
     )
     if status is not None:
         stmt = stmt.where(ProductionOrder.status == status)
-    return list(session.scalars(stmt))
+    return paginate(session, stmt, paging)
+
+
+def count_orders_by_status(session: Session) -> dict[OrderStatus, int]:
+    """One GROUP BY over the orders table; every status is present, zero when absent."""
+    rows = session.execute(
+        select(ProductionOrder.status, func.count()).group_by(ProductionOrder.status)
+    ).all()
+    counts = dict.fromkeys(OrderStatus, 0)
+    counts.update({OrderStatus(status): count for status, count in rows})
+    return counts
 
 
 def get_order(session: Session, order_id: int) -> ProductionOrder:
@@ -92,25 +107,38 @@ def change_order_status(session: Session, order_id: int, target: OrderStatus) ->
 # Batches
 
 
+# The parent order is loaded alongside the batch so ``ProductionBatchRead.order_number``
+# never triggers one query per row.
+_BATCH_LOAD = (
+    selectinload(ProductionBatch.material_links),
+    selectinload(ProductionBatch.order),
+)
+
+
 def list_batches(
-    session: Session, *, order_id: int | None = None, machine_id: int | None = None
-) -> list[ProductionBatch]:
+    session: Session,
+    paging: PageParams,
+    *,
+    order_id: int | None = None,
+    machine_id: int | None = None,
+    statuses: Sequence[BatchStatus] | None = None,
+) -> PageResult[ProductionBatch]:
     stmt = (
         select(ProductionBatch)
-        .options(selectinload(ProductionBatch.material_links))
+        .options(*_BATCH_LOAD)
         .order_by(ProductionBatch.started_at.desc(), ProductionBatch.id.desc())
     )
     if order_id is not None:
         stmt = stmt.where(ProductionBatch.production_order_id == order_id)
     if machine_id is not None:
         stmt = stmt.where(ProductionBatch.machine_id == machine_id)
-    return list(session.scalars(stmt))
+    if statuses:
+        stmt = stmt.where(ProductionBatch.status.in_(statuses))
+    return paginate(session, stmt, paging)
 
 
 def get_batch(session: Session, batch_id: int) -> ProductionBatch:
-    batch = session.get(
-        ProductionBatch, batch_id, options=[selectinload(ProductionBatch.material_links)]
-    )
+    batch = session.get(ProductionBatch, batch_id, options=list(_BATCH_LOAD))
     if batch is None:
         raise NotFoundError(f"Production batch {batch_id} not found")
     return batch

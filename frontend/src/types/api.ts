@@ -18,6 +18,20 @@ export type InvestigationStatus = 'OPEN' | 'IN_REVIEW' | 'CLOSED';
 export type FaultKind =
   'TOOL_WEAR' | 'CALIBRATION_DRIFT' | 'VARIATION' | 'MATERIAL_ISSUE' | 'DOWNTIME';
 
+/** Paging parameters accepted by every list endpoint that returns a Page. */
+export type PageParams = {
+  limit?: number;
+  offset?: number;
+};
+
+/** Envelope returned by paginated list endpoints. */
+export interface Page<T> {
+  items: T[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
 export interface ErrorResponse {
   error: string;
   message: string;
@@ -46,6 +60,17 @@ export interface User {
 
 export interface Specification {
   id: number;
+  characteristic: string;
+  target_value: string;
+  tolerance: string;
+  unit: string;
+}
+
+/** One specification with its product code, as served by GET /specifications for pickers. */
+export interface SpecificationListItem {
+  id: number;
+  product_id: number;
+  product_code: string;
   characteristic: string;
   target_value: string;
   tolerance: string;
@@ -115,6 +140,11 @@ export interface ProductionOrder {
   updated_at: string;
 }
 
+export type OrderListParams = PageParams & { status?: OrderStatus | '' };
+
+/** One integer per order status from GET /production-orders/status-counts; every status is present. */
+export type OrderStatusCounts = Record<OrderStatus, number>;
+
 export interface ProductionOrderCreate {
   order_number: string;
   product_id: number;
@@ -150,6 +180,8 @@ export interface ProductionBatch {
   batch_number: string;
   production_order_id: number;
   machine_id: number;
+  /** Order number of production_order_id, so lists need no second lookup. */
+  order_number: string;
   quantity: number;
   status: BatchStatus;
   started_at: string;
@@ -157,6 +189,13 @@ export interface ProductionBatch {
   quarantine_reason: string | null;
   material_links: BatchMaterial[];
 }
+
+/** `status` is repeatable: an array is sent as `status=A&status=B` and matches any of them. */
+export type BatchListParams = PageParams & {
+  order_id?: number;
+  machine_id?: number;
+  status?: BatchStatus | readonly BatchStatus[] | '';
+};
 
 export interface QuarantineRequest {
   reason: string;
@@ -180,6 +219,23 @@ export interface Inspection {
   defect_codes: string[];
 }
 
+export interface InspectionImportResult {
+  imported: number;
+  failed_inspections: number;
+  inspection_ids: number[];
+}
+
+/** One entry of `details.errors` on a 422 from the CSV import; `row` is the 1-based data row. */
+export interface InspectionImportRowError {
+  row: number;
+  field: string | null;
+  message: string;
+}
+export type InspectionListParams = PageParams & {
+  batch_id?: number;
+  result?: InspectionResult | '';
+};
+
 export interface QualitySummary {
   total_produced: number;
   total_inspected: number;
@@ -200,6 +256,11 @@ export interface InvestigationStatusChange {
   status: InvestigationStatus;
   conclusion?: string | null;
 }
+
+/** `status` is repeatable: an array is sent as `status=A&status=B` and matches any of them. */
+export type InvestigationListParams = PageParams & {
+  status?: InvestigationStatus | readonly InvestigationStatus[] | '';
+};
 
 export type ResultRow = Record<string, string | number | boolean | null>;
 
@@ -238,11 +299,19 @@ export interface Investigation {
 export interface Alert {
   id: number;
   machine_id: number | null;
+  production_order_id: number | null;
   alert_type: AlertType;
   severity: Severity;
   message: string;
   created_at: string;
   acknowledged_at: string | null;
+}
+
+/** Outcome of POST /analytics/alerts/checks/overdue-orders: overdue open orders and new alerts. */
+export interface OverdueCheckResponse {
+  checked: number;
+  raised: number;
+  alerts: Alert[];
 }
 
 export interface ForwardTraceRow extends ResultRow {
@@ -305,6 +374,7 @@ export interface QueryCatalogEntry {
 }
 
 export interface QueryParams {
+  specification_id?: number;
   window_start?: string;
   window_end?: string;
   machine_id?: number;

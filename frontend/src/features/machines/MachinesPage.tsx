@@ -5,11 +5,11 @@ import { Panel } from '@/components/ui/Panel';
 import { StatTile } from '@/components/ui/StatTile';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/States';
-import { useMachineEvents, useMachines, useQualitySummary } from '@/hooks/queries';
+import { useMachines, useQualitySummary } from '@/hooks/queries';
 import { useAuth } from '@/hooks/useAuth';
-import { formatDateTime, formatNumber, formatPercent } from '@/utils/format';
+import { formatDateTime, formatNumber, formatPercent, titleCase } from '@/utils/format';
 
-import { EventTimeline } from './EventTimeline';
+import { MachineEventsPanel } from './MachineEventsPanel';
 import { MachineStatusForm } from './MachineStatusForm';
 
 export function MachinesPage() {
@@ -21,7 +21,6 @@ export function MachinesPage() {
     ? requested
     : (machines.data?.[0]?.id ?? null);
   const selected = machines.data?.find((m) => m.id === selectedId) ?? null;
-  const events = useMachineEvents(selectedId);
   const summary = useQualitySummary(selectedId ? { machine_id: selectedId } : {});
 
   return (
@@ -45,7 +44,7 @@ export function MachinesPage() {
                     type="button"
                     aria-current={machine.id === selectedId ? 'true' : undefined}
                     onClick={() => setParams({ machine: String(machine.id) })}
-                    className={`flex w-full items-center justify-between gap-2 rounded-panel border px-3 py-2 text-left text-sm ${machine.id === selectedId ? 'border-accent bg-accent-soft' : 'border-transparent hover:bg-surface-muted'}`}
+                    className={`flex w-full items-center justify-between gap-2 border px-3 py-2 text-left text-sm ${machine.id === selectedId ? 'border-accent bg-accent-soft' : 'border-transparent hover:bg-surface-muted'}`}
                   >
                     <span>
                       <span className="block font-mono font-semibold text-ink">{machine.code}</span>
@@ -62,33 +61,27 @@ export function MachinesPage() {
               <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                 <StatTile
                   label="Status"
-                  value={selected.status.replace('_', ' ')}
+                  value={titleCase(selected.status)}
                   detail={`Updated ${formatDateTime(selected.updated_at)}`}
                 />
                 <StatTile
                   label="Inspected"
-                  value={summary.data ? formatNumber(summary.data.total_inspected) : '...'}
+                  value={summary.data ? formatNumber(summary.data.total_inspected) : undefined}
                 />
                 <StatTile
                   label="Failed"
-                  value={summary.data ? formatNumber(summary.data.failed) : '...'}
+                  value={summary.data ? formatNumber(summary.data.failed) : undefined}
                 />
                 <StatTile
                   label="Defect rate"
-                  value={summary.data ? formatPercent(summary.data.defect_rate) : '...'}
+                  value={summary.data ? formatPercent(summary.data.defect_rate) : undefined}
                 />
               </div>
               {summary.isError && (
                 <ErrorState error={summary.error} onRetry={() => void summary.refetch()} />
               )}
               <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_320px]">
-                <Panel title="Event timeline" description={`${selected.code} · most recent first`}>
-                  {events.isPending && <LoadingState label="Loading events" />}
-                  {events.isError && (
-                    <ErrorState error={events.error} onRetry={() => void events.refetch()} />
-                  )}
-                  {events.data && <EventTimeline events={events.data} />}
-                </Panel>
+                <MachineEventsPanel key={selected.id} machine={selected} />
                 <Panel title="Change status" className="self-start">
                   {can('machine.changeStatus') ? (
                     <MachineStatusForm
