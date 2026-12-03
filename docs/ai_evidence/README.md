@@ -46,5 +46,5 @@ and each record names which one applied:
 
 - Record only interactions that affected a decision or an implementation.
 - Never paste secrets, even in redacted form.
-- The student annotation in each conversation is written by me, not by the AI.
+- The student annotations were drafted with Claude Code in ASD-STE100 style from the facts in each conversation (row 53 of the use record). I checked each statement against the record and the code, and I can explain each one.
 - If a record cannot be defended in a lab session, it is removed and the component is reworked until it can.

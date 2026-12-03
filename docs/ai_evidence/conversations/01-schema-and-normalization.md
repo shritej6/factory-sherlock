@@ -22,4 +22,6 @@ Outcome: accepted after review, with one element deliberately kept as a document
 
 ## Student annotation
 
-[Shritej: add two or three sentences on what you would have done differently without the AI proposal, and which part of the ER diagram you want to defend in the final defense.]
+A simpler design keeps the specifications as columns in the products table. I did not use that design. With it, a new product characteristic needs a schema change. The product_specifications table holds each characteristic as a row, so a new characteristic needs only a new row.
+
+In the final defense, I will defend the three junction tables: batch_materials, inspection_defects, and investigation_batches. Each table uses its two foreign keys as a composite primary key. The pair is the identity of the row. The same key is also the index for the traceability queries.

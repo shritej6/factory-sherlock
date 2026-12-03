@@ -19,4 +19,6 @@ Outcome: substantially revised.
 
 ## Student annotation
 
-[Shritej: explain in your own words why the engine returns dataclasses instead of writing rows, and what would break if a second random generator were introduced.]
+The engine returns dataclasses and does not write rows. Thus I can test the engine without a database. The persist step then writes all rows in one transaction. If a write fails, MySQL keeps no part of the run.
+
+The engine uses one random generator, and the configuration gives its seed. The same seed gives the same sequence of random values, so each run gives the same data. A second generator would take values in a different order. Then the same seed would not give the same data, and the demo scenario and the tests would not repeat.

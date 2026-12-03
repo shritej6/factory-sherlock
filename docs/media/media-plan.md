@@ -128,9 +128,8 @@ Before each recording: reset the database with the demo scenario, start the back
 | Item | Status |
 |------|--------|
 | Screenshots 1 to 14 | Captured 2026-11-08 with `scripts/development/capture_screenshots.py` (`make screenshots`); fourteen PNG files, 1.36 MB in total, in `docs/media/screenshots/` |
-| Video 1 | Pending recording; needs slides and narration |
-| Videos 2 to 6, silent clips | Recorded 2026-11-08 with `scripts/development/record_walkthroughs.py`; five MP4 files totalling 10.2 MB in `docs/media/videos/`, narration pending |
-| Videos 2 to 6, narrated | Pending recording; to be hosted externally and linked from `docs/media/videos/README.md` |
+| Video 1 | Not recorded; the Week 15 presentation slides replace it |
+| Videos 2 to 6, silent clips | Recorded 2026-11-08 with `scripts/development/record_walkthroughs.py`; five MP4 files totalling 10.2 MB in `docs/media/videos/`; silent, the narration is given live in the Week 15 presentation |
 | Diagram sources (`docs/media/diagrams/*.mmd`) | Present: `manufacturing-workflow.mmd`, `simulation-event-flow.mmd`, `investigation-workflow.mmd`, `traceability-relationships.mmd` (this set); `system-architecture.mmd`, `backend-components.mmd`, `local-deployment.mmd`, and `er-diagram.mmd` are owned by the architecture and database documentation. `make render-diagrams` writes one `<name>.svg` per source |
 
 Update this table and the per-item Status columns when a file is added.

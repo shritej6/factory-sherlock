@@ -1,6 +1,6 @@
 # Development roadmap
 
-The project brief defines nine phases. This document records the intended scope of each phase and its status as of 2026-11-07, read from the repository contents. Status values: Complete (all listed items exist in the repository), Complete with gaps (the phase is usable but a listed limit remains), In progress (some items exist), Not started.
+The project brief defines nine phases. This document records the intended scope of each phase and its status as of 2026-12-03, read from the repository contents. Status values: Complete (all listed items exist in the repository), Complete with gaps (the phase is usable but a listed limit remains), In progress (some items exist), Not started.
 
 | Phase | Name | Status |
 |-------|------|--------|
@@ -12,7 +12,7 @@ The project brief defines nine phases. This document records the intended scope 
 | 6 | Quality and investigation | Complete |
 | 7 | Traceability | Complete with gaps |
 | 8 | Frontend and analytics | Complete |
-| 9 | Validation | In progress |
+| 9 | Validation | Complete |
 
 ## Phase 1: Repository foundation
 
@@ -88,9 +88,9 @@ Scope: automated tests (unit, API, database integration, simulation, business ru
 
 Present: backend tests under `backend/tests/{unit,api,integration}/` (481 tests collected on 2026-11-07 in 13 unit, 16 API, and 6 integration files, including `test_pagination_api.py`, `test_inspection_csv.py`, `test_inspection_import.py`, `test_body_limit.py`, `test_body_limit_api.py`, `test_alert_rules.py`, `test_alert_checks_api.py`, `test_alert_order_link.py`, `test_login_throttle.py`, `test_login_throttle_api.py`, `test_error_mapping.py`, `test_status_filters_api.py`, and `test_list_ordering_indexes.py`; the suite was not run against MySQL from this checkout, and the last recorded run with results is in `docs/testing/test-matrix.md`), frontend tests colocated under `frontend/src` with `frontend/tests/setup.ts` (`pnpm test`: 25 files, 118 tests passed on 2026-11-07), end-to-end browser tests under `frontend/e2e` (Playwright Test, five spec files and nine tests: login, roles, investigation, traceability, analytics; `pnpm test:e2e` starts the backend on port 8013 and Vite on port 5183), the five CI workflows in `.github/workflows/`, `docs/testing/testing-strategy.md`, `docs/testing/test-matrix.md` (results recorded where an automated test covers the scenario), `docs/media/media-plan.md` (fourteen screenshots captured; silent clips for videos 2 to 6 committed under ADR-0010, narration pending).
 
-Gaps: the matrix rows marked as not covered by an automated test remain; the walkthrough video is being produced.
+Gaps: TM-29 checks colour contrast and the 320 px layout (NFR-6.5) by hand, not with a test. The walkthrough clips are silent; the narration is given live in the Week 15 presentation.
 
-Status: in progress. All five workflows passed on the first push of the integration branch on 2026-11-08 (run ids in `docs/testing/test-matrix.md`). Next steps in order: cover the matrix rows not yet covered by an automated test; finish the walkthrough video; final review of documentation against code.
+Status: complete. All 34 rows of `docs/testing/test-matrix.md` pass. All five workflows passed on the first push of the integration branch on 2026-11-08 (run ids in `docs/testing/test-matrix.md`) and pass on `main`.
 
 ## Roadmap items added after the Week 10 report
 
@@ -113,10 +113,10 @@ Status: in progress. All five workflows passed on the first push of the integrat
 | Overdue check without a client-supplied date | Implemented | `routes/analytics.py::check_overdue_orders` (no body), locking reads in `alert_service.py`, exit 1 on error in `jobs/check_overdue_orders.py`; `tests/api/test_alert_checks_api.py` |
 | Frontend accessibility pass | Implemented | commit f62170c: `components/ui/States.tsx` (`ErrorNotice`), `Disclosure.tsx`, `app/Sidebar.tsx`, `charts/ChartFrame.tsx`, `features/batches/BatchActions.tsx` |
 | Industrial control panel interface | Implemented | commit 3a6ccad, ADR-0011: `app/StatusBand.tsx`, `app/SoftKeyBar.tsx`, `styles/index.css`, `utils/chartTheme.ts`; `Sidebar.tsx` and `hooks/useMediaQuery.ts` removed |
-| Walkthrough video | In progress | `docs/media/media-plan.md`; `docs/media/videos/` holds no video file |
+| Walkthrough videos | Implemented (silent clips 2 to 6; narration given live in the Week 15 presentation) | `docs/media/media-plan.md`; `docs/media/videos/` |
 
-## Dependencies between remaining work
+## Notes on media and continuous integration
 
-1. The walkthrough video (phase 9 media) needs the backend and frontend running against the demo data.
+1. The walkthrough clips (`make videos`) need the backend and frontend running against the demo data.
 2. The three original CI workflows ran green on the first push to GitHub on 2026-11-04 (Backend CI run 41779775539, Frontend CI run 41779775057, Docs Lint run 41779775596; see https://github.com/shritej6/factory-sherlock/actions). The backend job created the databases with the setup script, applied the migration, and ran the full suite against the MySQL 8.4 service container. Compose Smoke and End-to-End were added on 2026-11-07. On the first push of `feature/completion-integration` (commit 0de489b, 2026-11-08) all five passed: Backend CI run 42568859627, Frontend CI run 42568859552, Docs Lint run 42568859579, Compose Smoke run 42568859629, End-to-End run 42568859641.
 3. The Docker path is verified by the Compose Smoke workflow, so no local Docker installation is needed to confirm it.

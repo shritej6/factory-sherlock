@@ -15,9 +15,7 @@ The project has no tagged releases yet. Only the `main` branch is maintained. Re
 
 Do not open a public GitHub issue for a security problem. Blank issues are disabled and the issue templates are for functional bugs only.
 
-Send a report to the maintainer at: `<security contact email to be filled in by the repository owner>`
-
-If the repository is hosted on GitHub and private vulnerability reporting is enabled in the repository settings, the "Report a vulnerability" button on the Security tab may be used instead.
+Send a private report to the repository owner, GitHub user `shritej6`. Do not put exploit details in a public issue, pull request, or discussion.
 
 Include in the report:
 
@@ -89,7 +87,7 @@ These are accepted for the course deliverable and are documented so nobody mista
 - The frontend stores the JWT in `localStorage` (`frontend/src/services/http.ts`). Any script running on the page can read it, so a cross-site scripting flaw would expose the token. No decision record covers this choice.
 - The root MySQL password and the application password live in a local `.env` file in plain text.
 - CORS is restricted to the origins in `CORS_ORIGINS`, but there is no CSRF protection beyond the bearer token model.
-- Dependencies are not yet scanned automatically for known vulnerabilities in CI.
+- CI does not scan dependencies for known vulnerabilities automatically.
 
 ## Statement on hardening
 

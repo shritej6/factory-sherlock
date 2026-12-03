@@ -18,4 +18,6 @@ Outcome: rejected and replaced.
 
 ## Student annotation
 
-[Shritej: note why MySQL DDL not being transactional matters for the final defense and how you would demonstrate the rollback live.]
+MySQL commits each DDL statement immediately. A failed migration cannot roll back the statements before the failure. For this reason, the failed downgrade left the schema half dropped. Thus I run each migration down and up again before I keep it.
+
+In the final defense, I will run `alembic downgrade base` on the test database and show that only alembic_version stays. Then I will run `alembic upgrade head` and show the 17 tables with `SHOW TABLES`.

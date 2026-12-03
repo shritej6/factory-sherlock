@@ -28,6 +28,8 @@ Negative or accepted costs:
 - Binary files do not diff. The README table (duration, size, date) is the only reviewable description of what changed.
 - The silent clips are not the final deliverable; the narrated versions still have to be produced and hosted outside the repository.
 
+Update 2026-12-03: no narrated files are produced. The final submission does not require videos; the narration is given live in the Week 15 presentation, and the presentation slides replace video 1.
+
 ## Alternatives considered
 
 - Keep every video external (the 2026-11-03 rule). Rejected for the silent clips: the clips are small and the risk of a dead link outweighs the repository growth.

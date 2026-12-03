@@ -17,4 +17,6 @@ Outcome: revised; reinforces why the ORM does not replace SQL understanding.
 
 ## Student annotation
 
-[Shritej: describe how you inspected the generated SQL (compile with the MySQL dialect, or SQLAlchemy echo) and why this is the example you will use when the rubric asks why an ORM does not remove the need to understand SQL.]
+I compiled the ORM statement with the MySQL dialect and read the SQL text. Then I compared the API result with query 01 on the same data. Query 01 gave 52 failures. The ORM code gave 1 failure. I replaced the expression with an explicit CASE expression, and the two results now agree.
+
+I use this example when the rubric asks why an ORM does not remove the need to know SQL. The ORM made a statement that looked correct but gave a wrong count. I found the error only because I compared it with a SQL query that I could read and check.
