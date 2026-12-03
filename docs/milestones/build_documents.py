@@ -4,7 +4,7 @@
 Usage (run from any directory):
 
     python3 docs/milestones/build_documents.py              # every *.md here except README.md
-    python3 docs/milestones/build_documents.py week08-proposal.md
+    python3 docs/milestones/build_documents.py milestone2-checkin-report.md
     python3 docs/milestones/build_documents.py --no-pdf     # DOCX only
     python3 docs/milestones/build_documents.py /path/to/other.md   # any Markdown file
 

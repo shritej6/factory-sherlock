@@ -8,7 +8,7 @@ Factory Sherlock is a MySQL-backed manufacturing simulation and quality investig
 2. Create a branch from `main` using the naming scheme below.
 3. Make the change in small, reviewable commits using the conventional commit format.
 4. Run the quality gates locally (see below) before opening the pull request.
-5. Open a pull request. The template in `.github/pull_request_template.md` is mandatory, including the AI assistance disclosure section required by the course.
+5. Open a pull request. The template in `.github/pull_request_template.md` is mandatory.
 6. Wait for the CI workflows (`Backend CI`, `Frontend CI`, `Docs Lint`, `Compose Smoke`, `End-to-End`) to pass. `Compose Smoke` runs only when `docker-compose.yml`, `scripts/setup/`, `.env.example`, or the workflow itself change. Fix failures on the branch; do not merge around them.
 7. Merge with a merge commit or squash, then delete the branch.
 
@@ -118,4 +118,4 @@ All Markdown in this repository, including issue and pull request text, follows 
 
 ## AI assistance
 
-The course requires disclosure of AI assistance. Every pull request must state what an AI tool proposed, what was accepted, what was revised, what was rejected, and how the final result was verified by a person. Generated code is held to the same tests and review as hand-written code.
+State in the pull request if an AI tool was used and how the result was checked. All code is held to the same tests and review.

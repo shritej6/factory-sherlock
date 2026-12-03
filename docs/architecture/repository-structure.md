@@ -210,17 +210,7 @@ factory-sherlock/
 |       `-- sample_inspection_import.csv
 |-- docs/
 |   |-- ai_evidence/
-|   |   |-- conversations/
-|   |   |   |-- 01-schema-and-normalization.md
-|   |   |   |-- 02-simulation-state-machine-revision.md
-|   |   |   |-- 03-migration-downgrade-rejected.md
-|   |   |   |-- 04-quality-summary-orm-bug.md
-|   |   |   |-- 05-environment-and-client-defaults.md
-|   |   |   |-- 06-parallel-feature-integration.md
-|   |   |   `-- 07-review-fix-wave.md
-|   |   |-- ai-use-record.md
-|   |   |-- README.md
-|   |   `-- reflection-notes.md
+|   |   `-- README.md
 |   |-- api/
 |   |   `-- openapi.json
 |   |-- architecture/
@@ -297,26 +287,14 @@ factory-sherlock/
 |   |   |   `-- README.md
 |   |   `-- media-plan.md
 |   |-- milestones/
-|   |   |-- figures/
-|   |   |   `-- week08-proposal-1.png
 |   |   |-- build_documents.py
 |   |   |-- html_pdf.py
+|   |   |-- milestone1-report.pdf
+|   |   |-- milestone2-checkin-report.docx
+|   |   |-- milestone2-checkin-report.md
+|   |   |-- milestone2-checkin-report.pdf
 |   |   |-- README.md
-|   |   |-- week08-milestone-report.docx
-|   |   |-- week08-milestone-report.md
-|   |   |-- week08-milestone-report.pdf
-|   |   |-- week08-proposal.docx
-|   |   |-- week08-proposal.md
-|   |   |-- week08-proposal.pdf
-|   |   |-- week09-milestone-report.docx
-|   |   |-- week09-milestone-report.md
-|   |   |-- week09-milestone-report.pdf
-|   |   |-- week10-milestone-report.docx
-|   |   |-- week10-milestone-report.md
-|   |   |-- week10-milestone-report.pdf
-|   |   |-- week12-milestone-report.md
-|   |   |-- week13-milestone-report.md
-|   |   `-- week14-milestone-report.md
+|   |   `-- term-project-proposal.pdf
 |   |-- quality/
 |   |   `-- inspection-import.md
 |   |-- requirements/
@@ -1123,9 +1101,9 @@ Build artifacts such as `tsconfig.*.tsbuildinfo` may appear after `pnpm build`, 
 | `docs/investigation/` | Investigation engine and traceability design (owned separately) | Implemented by its owner |
 | `docs/quality/` | `inspection-import.md`: the CSV import contract (request, file format, semantics, errors) (owned separately) | Implemented by its owner |
 | `docs/requirements/` | Functional requirements, non-functional requirements, business rules (owned separately) | Implemented by its owner |
-| `docs/ai_evidence/` | Responsible AI use record, annotated conversations, reflection notes | Implemented by its owner |
-| `docs/milestones/` | Course milestone documents in Markdown with generated DOCX and PDF, plus `build_documents.py` and `html_pdf.py` (styled HTML rendered to PDF with Chrome through Playwright when the `docs` dependency group is installed) | Implemented by its owner |
-| `docs/milestones/figures/` | PNG renders of the Mermaid blocks in the milestone Markdown files, written by `render_milestone_figures.py`; currently `week08-proposal-1.png` only | Implemented |
+| `docs/ai_evidence/` | Short note on how an AI tool was used | Implemented by its owner |
+| `docs/milestones/` | The submitted course documents (proposal, Milestone 1 report, Milestone 2 check-in), plus `build_documents.py` and `html_pdf.py` (styled HTML rendered to PDF with Chrome through Playwright when the `docs` dependency group is installed) | Implemented by its owner |
+| `docs/milestones/figures/` | PNG renders of the Mermaid blocks in the milestone Markdown files, written by `render_milestone_figures.py`; created only when a milestone Markdown file has a Mermaid block | Implemented |
 | `docs/development/`, `docs/testing/` | Setup guide and roadmap; testing strategy and test matrix. The `Makefile` header refers to `docs/development/setup-guide.md` | Implemented by its owner |
 
 ## .github/
@@ -1138,7 +1116,7 @@ Build artifacts such as `tsconfig.*.tsbuildinfo` may appear after `pnpm build`, 
 | `workflows/compose-smoke.yml` | On changes to `docker-compose.yml`, `scripts/setup/`, `.env.example`, or itself, and on manual dispatch: builds a `.env` from the example, starts the `mysql` service and waits for its health check, verifies as root inside the container that both schemas and the least-privilege user with the expected grants exist, connects as the application user over TCP from the runner and checks that `mysql.user` is denied, then removes the volume | Implemented |
 | `workflows/e2e.yml` | On push and pull request: MySQL 8.4 service, `uv sync --locked --group dev`, `.env` from the example with `APP_ENV=development` and both Vite ports in `CORS_ORIGINS`, `init_databases.sh`, `alembic upgrade head`, `app.seed --demo`, pnpm frozen install, `playwright install --with-deps chromium`, `pnpm test:e2e` with `CI=1` and `E2E_PASSWORD`; uploads `playwright-report` on failure | Implemented |
 | `ISSUE_TEMPLATE/` | Bug report, feature request, database change proposal; blank issues disabled | Implemented |
-| `pull_request_template.md` | Summary, type, linked issue, testing, AI assistance disclosure | Implemented |
+| `pull_request_template.md` | Summary, type, linked issue, testing, AI use | Implemented |
 
 ## Known discrepancies between files and intended design
 
