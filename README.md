@@ -177,6 +177,7 @@ factory-sherlock/
                       quality, requirements, development, testing, decisions,
                       milestones, media, ai_evidence
   scripts/            setup and development scripts
+  tests/              where each test suite lives and how to run it
   .github/            CI workflows, issue and pull request templates
 ```
 
@@ -314,7 +315,7 @@ The full OpenAPI document (35 paths, 44 operations) is exported to [docs/api/ope
 | Development and testing | [docs/development](docs/development), [docs/testing](docs/testing), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) |
 | Decisions | [ADR index](docs/decisions/README.md) (eleven records) |
 | Course milestones | [docs/milestones](docs/milestones): the submitted Term Project Proposal, Milestone 1 Report, and Milestone 2 Check-in Report |
-| AI use | [docs/ai_evidence](docs/ai_evidence/README.md): how an AI tool was used |
+| AI evidence | [docs/ai_evidence](docs/ai_evidence/README.md): use record and five annotated conversations |
 
 ## Screenshots and video
 
@@ -360,7 +361,7 @@ The items listed in the Week 10 report (pagination, CSV import, overdue order al
 
 ## Use of AI tools
 
-I used an AI tool as a reference and for help with the front end, and I learned how to use the front-end tools that way. Details are in [docs/ai_evidence](docs/ai_evidence/README.md).
+AI assistance (Claude Code) was used under the course's AI-integrated project guidelines. I also used it as a reference, in the same way as documentation, and to learn the front-end tools while I built the React interface. Every interaction that changed a decision or an implementation is recorded in [docs/ai_evidence/ai-use-record.md](docs/ai_evidence/ai-use-record.md) with what was proposed, whether it was accepted, revised, or rejected, and how it was verified. Five annotated conversation sequences are in [docs/ai_evidence/conversations](docs/ai_evidence/conversations). Nothing in this repository presents AI output as verified without a test, a query result, or a review behind it.
 
 ## References
 

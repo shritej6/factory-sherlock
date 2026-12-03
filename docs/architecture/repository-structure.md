@@ -210,6 +210,13 @@ factory-sherlock/
 |       `-- sample_inspection_import.csv
 |-- docs/
 |   |-- ai_evidence/
+|   |   |-- conversations/
+|   |   |   |-- 01-schema-and-normalization.md
+|   |   |   |-- 02-simulation-state-machine-revision.md
+|   |   |   |-- 03-migration-downgrade-rejected.md
+|   |   |   |-- 04-quality-summary-orm-bug.md
+|   |   |   `-- 05-environment-and-client-defaults.md
+|   |   |-- ai-use-record.md
 |   |   `-- README.md
 |   |-- api/
 |   |   `-- openapi.json
@@ -478,6 +485,8 @@ factory-sherlock/
 |   |   `-- reset_database.py
 |   `-- setup/
 |       `-- init_databases.sh
+|-- tests/
+|   `-- README.md
 |-- .editorconfig
 |-- .env.example
 |-- .gitignore
@@ -504,6 +513,7 @@ factory-sherlock/
 | `LICENSE` | MIT | Implemented |
 | `Makefile` | Wraps the development commands: `db-init`, `db-start`, `db-stop`, `migrate`, `seed`, `seed-demo`, `reset-demo`, `check-overdue`, `backend`, `frontend`, `test-backend`, `test-frontend`, `benchmark-sim`, `lint`, `format`, `export-schema`, `export-openapi`, `render-diagrams`, `render-figures`, `screenshots`, `videos`, `check-docs` | Implemented |
 | `README.md` | Project entry point for the repository | Implemented |
+| `tests/README.md` | Index of the test suites: where the backend, frontend, and end-to-end tests live and the commands to run them | Implemented |
 | `SECURITY.md` | Reporting policy and known limitations; contact address placeholder to be filled by the owner | Implemented |
 
 ## backend/
@@ -1101,7 +1111,7 @@ Build artifacts such as `tsconfig.*.tsbuildinfo` may appear after `pnpm build`, 
 | `docs/investigation/` | Investigation engine and traceability design (owned separately) | Implemented by its owner |
 | `docs/quality/` | `inspection-import.md`: the CSV import contract (request, file format, semantics, errors) (owned separately) | Implemented by its owner |
 | `docs/requirements/` | Functional requirements, non-functional requirements, business rules (owned separately) | Implemented by its owner |
-| `docs/ai_evidence/` | Short note on how an AI tool was used | Implemented by its owner |
+| `docs/ai_evidence/` | AI use record and five annotated conversation sequences | Implemented by its owner |
 | `docs/milestones/` | The submitted course documents (proposal, Milestone 1 report, Milestone 2 check-in), plus `build_documents.py` and `html_pdf.py` (styled HTML rendered to PDF with Chrome through Playwright when the `docs` dependency group is installed) | Implemented by its owner |
 | `docs/milestones/figures/` | PNG renders of the Mermaid blocks in the milestone Markdown files, written by `render_milestone_figures.py`; created only when a milestone Markdown file has a Mermaid block | Implemented |
 | `docs/development/`, `docs/testing/` | Setup guide and roadmap; testing strategy and test matrix. The `Makefile` header refers to `docs/development/setup-guide.md` | Implemented by its owner |
@@ -1116,7 +1126,7 @@ Build artifacts such as `tsconfig.*.tsbuildinfo` may appear after `pnpm build`, 
 | `workflows/compose-smoke.yml` | On changes to `docker-compose.yml`, `scripts/setup/`, `.env.example`, or itself, and on manual dispatch: builds a `.env` from the example, starts the `mysql` service and waits for its health check, verifies as root inside the container that both schemas and the least-privilege user with the expected grants exist, connects as the application user over TCP from the runner and checks that `mysql.user` is denied, then removes the volume | Implemented |
 | `workflows/e2e.yml` | On push and pull request: MySQL 8.4 service, `uv sync --locked --group dev`, `.env` from the example with `APP_ENV=development` and both Vite ports in `CORS_ORIGINS`, `init_databases.sh`, `alembic upgrade head`, `app.seed --demo`, pnpm frozen install, `playwright install --with-deps chromium`, `pnpm test:e2e` with `CI=1` and `E2E_PASSWORD`; uploads `playwright-report` on failure | Implemented |
 | `ISSUE_TEMPLATE/` | Bug report, feature request, database change proposal; blank issues disabled | Implemented |
-| `pull_request_template.md` | Summary, type, linked issue, testing, AI use | Implemented |
+| `pull_request_template.md` | Summary, type, linked issue, testing, AI assistance disclosure | Implemented |
 
 ## Known discrepancies between files and intended design
 
