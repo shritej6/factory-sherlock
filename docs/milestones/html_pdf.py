@@ -55,7 +55,7 @@ th {{
   padding: 4pt 5pt; border: 0.5pt solid {RULE}; vertical-align: bottom;
 }}
 td {{ padding: 3.5pt 5pt; border: 0.5pt solid {RULE}; vertical-align: top; }}
-th, td {{ overflow-wrap: anywhere; min-width: 3.2em; }}
+th, td {{ overflow-wrap: break-word; min-width: 3.2em; }}
 tbody tr:nth-child(even) td {{ background: {ZEBRA}; }}
 tr {{ break-inside: avoid; page-break-inside: avoid; }}
 code {{ font-family: Menlo, Consolas, monospace; font-size: 0.92em; }}
@@ -67,7 +67,7 @@ pre {{
 figure {{
   margin: 6pt 0 12pt 0; text-align: center; break-inside: avoid; page-break-inside: avoid;
 }}
-figure img {{ max-width: 100%; height: auto; }}
+figure img {{ max-width: 100%; max-height: 8.4in; width: auto; height: auto; }}
 figcaption {{ font-size: 9pt; color: #4A5568; margin-top: 4pt; }}
 figure.shot img {{ max-width: 80%; border: 0.5pt solid {RULE}; }}
 p.caption {{

@@ -7,6 +7,7 @@ The course documents for CS3320 (Dr. Chibuzo Ukegbu), as submitted on Canvas.
 | Term Project Proposal | 2026-11-04 | term-project-proposal.pdf |
 | Milestone 1 Report (Week 8 proposal and design, Week 9 environment, Week 10 database and queries) | 2026-11-04 | milestone1-report.pdf |
 | Milestone 2 Check-in | 2026-11-20 | milestone2-checkin-report.pdf (source: milestone2-checkin-report.md) |
+| Final Report | Final submission | final-report.pdf (source: final-report.md; figures in figures/) |
 
 ## Building a document from Markdown
 
