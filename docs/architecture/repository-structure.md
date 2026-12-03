@@ -514,7 +514,7 @@ factory-sherlock/
 | `Makefile` | Wraps the development commands: `db-init`, `db-start`, `db-stop`, `migrate`, `seed`, `seed-demo`, `reset-demo`, `check-overdue`, `backend`, `frontend`, `test-backend`, `test-frontend`, `benchmark-sim`, `lint`, `format`, `export-schema`, `export-openapi`, `render-diagrams`, `render-figures`, `screenshots`, `videos`, `check-docs` | Implemented |
 | `README.md` | Project entry point for the repository | Implemented |
 | `tests/README.md` | Index of the test suites: where the backend, frontend, and end-to-end tests live and the commands to run them | Implemented |
-| `SECURITY.md` | Reporting policy and known limitations; contact address placeholder to be filled by the owner | Implemented |
+| `SECURITY.md` | Reporting policy (private report to the repository owner) and known limitations | Implemented |
 
 ## backend/
 

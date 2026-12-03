@@ -15,9 +15,7 @@ The project has no tagged releases yet. Only the `main` branch is maintained. Re
 
 Do not open a public GitHub issue for a security problem. Blank issues are disabled and the issue templates are for functional bugs only.
 
-Send a report to the maintainer at: `<security contact email to be filled in by the repository owner>`
-
-If the repository is hosted on GitHub and private vulnerability reporting is enabled in the repository settings, the "Report a vulnerability" button on the Security tab may be used instead.
+Send a private report to the repository owner, GitHub user `shritej6`. Do not put exploit details in a public issue, pull request, or discussion.
 
 Include in the report:
 

@@ -18,4 +18,6 @@ Outcome: revised twice; the final script is what the README documents.
 
 ## Student annotation
 
-[Shritej: add what you learned about least privilege from the mysqldump failure and whether you would grant PROCESS to the app user (and why not).]
+The application user has privileges only on the two project schemas. It has no PROCESS privilege and no LOCK TABLES privilege. The mysqldump failure showed that these limits work. I did not add privileges to make the export work. I changed the export options to `--no-tablespaces` and `--skip-lock-tables`.
+
+I do not grant PROCESS to the application user. PROCESS lets a user see the statements of all sessions on the server. The application does not need it. If an attacker gets the application credentials, a smaller grant gives less access.
