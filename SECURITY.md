@@ -87,7 +87,7 @@ These are accepted for the course deliverable and are documented so nobody mista
 - The frontend stores the JWT in `localStorage` (`frontend/src/services/http.ts`). Any script running on the page can read it, so a cross-site scripting flaw would expose the token. No decision record covers this choice.
 - The root MySQL password and the application password live in a local `.env` file in plain text.
 - CORS is restricted to the origins in `CORS_ORIGINS`, but there is no CSRF protection beyond the bearer token model.
-- Dependencies are not yet scanned automatically for known vulnerabilities in CI.
+- CI does not scan dependencies for known vulnerabilities automatically.
 
 ## Statement on hardening
 

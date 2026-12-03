@@ -6,7 +6,7 @@ Video 1 is not recorded by the script because its sequence is slides, the archit
 
 | # | Title | File name | Status | Duration | Size | Link |
 |---|-------|-----------|--------|----------|------|------|
-| 1 | Project overview | `01-project-overview.mp4` | Pending; needs slides and narration | | | |
+| 1 | Project overview | Not recorded | The Week 15 presentation slides replace it | | | |
 | 2 | Virtual factory demonstration | `02-virtual-factory-demonstration.mp4` | Recorded 2026-11-08 | 2:10 | 1.5 MB | [02-virtual-factory-demonstration.mp4](02-virtual-factory-demonstration.mp4), silent, narration pending |
 | 3 | Quality inspection demonstration | `03-quality-inspection-demonstration.mp4` | Recorded 2026-11-08 | 2:15 | 1.4 MB | [03-quality-inspection-demonstration.mp4](03-quality-inspection-demonstration.mp4), silent, narration pending |
 | 4 | Defect investigation demonstration | `04-defect-investigation-demonstration.mp4` | Recorded 2026-11-08 | 2:07 | 2.1 MB | [04-defect-investigation-demonstration.mp4](04-defect-investigation-demonstration.mp4), silent, narration pending |
