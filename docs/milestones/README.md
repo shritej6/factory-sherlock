@@ -13,6 +13,7 @@ Graded milestone documents for CS3320 (Dr. Chibuzo Ukegbu). Markdown is the sour
 | Week 12 back end, rules, and security | week12-milestone-report.md | week12-milestone-report.docx, week12-milestone-report.pdf |
 | Week 13 front end and integration | week13-milestone-report.md | week13-milestone-report.docx, week13-milestone-report.pdf |
 | Week 14 testing and readiness | week14-milestone-report.md | week14-milestone-report.docx, week14-milestone-report.pdf |
+| Milestone 2 check-in (2026-11-20) | milestone2-checkin-report.md | milestone2-checkin-report.docx, milestone2-checkin-report.pdf |
 
 Every report follows the seven standard sections from the assignment (completion status and blockers; technical artifacts and commit or tag; decisions, alternatives, assumptions, constraints, and rationale; AI help and verification; lessons learned; support needed; next-step plan) followed by a personal reflection and a personal-work summary. Bracketed prompts such as "[Describe ...]" must be replaced with the student's own words before submission; the build script warns when brackets remain.
 
