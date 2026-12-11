@@ -25,10 +25,10 @@ In a small shop, people answer these questions with spreadsheets. This work is s
 
 | Role | Account | Main tasks |
 |------|---------|------------|
-| Quality engineer | ENGINEER | Open and close investigations, quarantine lots and batches, run the simulator |
-| Production operator | OPERATOR | Create and release orders, start and complete batches, record inspections, import CSV files |
+| Quality engineer | ENGINEER | Create orders, products, machines, and material lots; open and close investigations; quarantine lots and batches; run the simulator; all operator tasks |
+| Production operator | OPERATOR | Release orders, start and complete batches, record inspections, import CSV files, change machine status, run the overdue check |
 | Plant supervisor | VIEWER | Read every screen |
-| Administrator | ADMIN | All engineer tasks, plus accounts, products, and machines |
+| Administrator | ADMIN | All engineer and operator tasks; no route is reserved for the administrator only |
 
 ### 1.3 Minimum viable project and stretch goals
 
@@ -38,9 +38,9 @@ The proposal fixed the MVP before any code was written. The MVP has five data mo
 - orders, batches, units, and material use;
 - inspections, defects, and alerts;
 - the deterministic simulation;
-- traceability, quarantine, and the investigation case board. Stretch goals stayed separate: an animated factory floor, a fault-injection panel, narrative summaries, a Docker image, and a hosted demonstration.
+- traceability, quarantine, and the investigation case board.
 
-The MVP is complete. Of the stretch goals, only the Docker path exists, and the Compose Smoke workflow verifies it. Section 9 describes how the scope changed after the proposal.
+Stretch goals stayed separate: an animated factory floor, a fault-injection panel, narrative summaries, a Docker image, and a hosted demonstration. The MVP is complete. Of the stretch goals, only the Docker path exists, and the Compose Smoke workflow verifies it. Section 9 describes how the scope changed after the proposal.
 
 ### 1.4 Scope against the course minimum
 
@@ -252,7 +252,7 @@ ORDER BY bucket_start;
 
 **Table 4.** Defect onset for CNC-03 (selected hours). The rate increases in the 10:00 hour.
 
-Read together, queries 10 to 14 tell one story. The defect rate of CNC-03 started to increase in the 10:00 hour. A TOOL_WEAR event occurred 120 minutes before the onset hour. The flagged batches share material lots. The system reports these facts as associations in time, not as proof of cause.
+Read together, the four investigation queries (the last four rows of Table 2) tell one story. The defect rate of CNC-03 started to increase in the 10:00 hour. A TOOL_WEAR event occurred 120 minutes before the onset hour. The flagged batches share material lots. The system reports these facts as associations in time, not as proof of cause.
 
 ## 5. Back End, Business Rules, Front End, and Integration
 
